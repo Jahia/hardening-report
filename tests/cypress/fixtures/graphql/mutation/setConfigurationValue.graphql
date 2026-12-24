@@ -1,0 +1,9 @@
+mutation ($pid: String!, $name: String!, $value: String!) {
+    admin {
+        jahia {
+            configuration(pid: $pid, updateOnly: true) {
+                value(name: $name, value: $value)
+            }
+        }
+    }
+}

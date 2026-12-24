@@ -1,0 +1,18 @@
+query ($refresh: Boolean) {
+    admin {
+        jahia {
+            hardeningReport(refresh: $refresh) {
+                checkedAt
+                checks {
+                    id
+                    probe
+                    severity
+                    status
+                    description
+                    message
+                    remediation
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,33 @@
+# Dependabot version updates for the hardening-report module.
+# See https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+version: 2
+updates:
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # A release must be seven days old before a pull request proposes it.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      maven-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # Jahia provides these libraries at run time (scope "provided"). Their versions must follow
+      # the Jahia that the module supports, not the latest release. A newer compile version makes
+      # bnd write an Import-Package range that Jahia does not export, and the bundle does not start.
+      - dependency-name: "org.jahia.modules:*"
+      - dependency-name: "org.jahia.*"
+      - dependency-name: "io.github.graphql-java:graphql-java-annotations"
+      # The module builds with a JDK 11. JUnit 6 and Mockito 5 need a more recent JDK or change
+      # the test setup, so a person decides each major version.
+      - dependency-name: "org.junit:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.junit.jupiter:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.junit.platform:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.mockito:*"
+        update-types: ["version-update:semver-major"]

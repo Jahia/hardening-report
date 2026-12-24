@@ -1,0 +1,12 @@
+query ($pid: String!) {
+    admin {
+        jahia {
+            configuration(pid: $pid) {
+                flatProperties {
+                    key
+                    value
+                }
+            }
+        }
+    }
+}

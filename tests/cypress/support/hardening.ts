@@ -1,0 +1,137 @@
+// Helpers of the specs: they read the hardening report, the health check of Server Availability
+// Manager (SAM) and the OSGi configurations of Jahia.
+
+export const MODULE_PID = 'org.jahia.community.hardeningreport';
+
+/** The ids of the checks of the module, sorted. The probe of a check is "Hardening" + its id. */
+export const CHECK_IDS = [
+    'ApiSecurityProfile',
+    'ApiTokenExpiry',
+    'ClusterOnlyModules',
+    'ContentSecurityPolicy',
+    'CorsOrigins',
+    'CsrfGuard',
+    'GraphqlIntrospection',
+    'KarafSshConsole',
+    'OperatingMode',
+    'RiskyModules',
+    'RootDirectLogin',
+    'RootSecondFactor',
+    'SessionCookieHttpOnly',
+    'SessionCookieSecure'
+];
+
+export const PROBE_NAMES = CHECK_IDS.map(id => 'Hardening' + id);
+
+export interface HardeningCheck {
+    id: string;
+    probe: string;
+    severity: string;
+    status: string;
+    description: string;
+    message: string;
+    remediation: string;
+}
+
+export interface HardeningReport {
+    checkedAt: string;
+    checks: HardeningCheck[];
+}
+
+export interface Probe {
+    name: string;
+    severity: string;
+    status: {health: string; message: string};
+}
+
+const REPORT_QUERY = 'graphql/query/hardeningReport.graphql';
+
+// The "then" of Cypress types a returned object as a jQuery set, so each helper below states the
+// type of what it yields.
+
+/**
+ * Reads the report as the current Apollo user. The command fails when the answer holds no report,
+ * so that no assertion passes on the answer of a refused or failed query.
+ */
+export const readReport = (refresh = false): Cypress.Chainable<HardeningReport> =>
+    cy.apollo({queryFile: REPORT_QUERY, variables: {refresh}}).then(result => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const report = (result as any)?.data?.admin?.jahia?.hardeningReport;
+        expect(report, 'the hardening report of the answer').to.be.an('object');
+        return report as HardeningReport;
+    }) as unknown as Cypress.Chainable<HardeningReport>;
+
+export const findCheck = (report: HardeningReport, id: string): HardeningCheck => {
+    const check = report.checks.filter(c => c.id === id)[0];
+    expect(check, `the check ${id} of the report`).to.be.an('object');
+    return check;
+};
+
+/**
+ * Computes the report again until it matches. Jahia applies a new setting a moment after the
+ * change, so one reading can still show the earlier state.
+ */
+export const waitForReport = (matches: (report: HardeningReport) => boolean, what: string): Cypress.Chainable<HardeningReport> => {
+    let last: HardeningReport;
+    return cy
+        .waitUntil(
+            () =>
+                readReport(true).then(report => {
+                    last = report;
+                    return matches(report);
+                }),
+            {timeout: 60000, interval: 1000, errorMsg: `The report did not reach this state: ${what}`}
+        )
+        .then(() => last) as unknown as Cypress.Chainable<HardeningReport>;
+};
+
+export const statusOf = (report: HardeningReport, id: string): string | undefined => {
+    const check = report.checks.filter(c => c.id === id)[0];
+    return check ? check.status : undefined;
+};
+
+/** Reads one value of an OSGi configuration, undefined when the configuration has no such key. */
+export const readConfigurationValue = (pid: string, key: string): Cypress.Chainable<string | undefined> =>
+    cy.apollo({queryFile: 'graphql/query/configuration.graphql', variables: {pid}}).then(result => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const properties = (result as any)?.data?.admin?.jahia?.configuration?.flatProperties;
+        expect(properties, `the properties of the configuration ${pid}`).to.be.an('array');
+        const found = (properties as {key: string; value: string}[]).filter(p => p.key === key)[0];
+        return found ? found.value : undefined;
+    });
+
+export const setConfigurationValue = (pid: string, name: string, value: string): Cypress.Chainable =>
+    cy
+        .apollo({
+            mutationFile: 'graphql/mutation/setConfigurationValue.graphql',
+            variables: {pid, name, value}
+        })
+        .then(result => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            expect((result as any)?.data?.admin?.jahia?.configuration, `the change of ${name} in ${pid}`).to.be.an('object');
+        });
+
+/** Reads the hardening probes of the health check through GraphQL, as the root user. */
+export const readProbes = (severity: string): Cypress.Chainable<Probe[]> =>
+    cy
+        .apollo({
+            queryFile: 'graphql/sam/healthStatus.graphql',
+            variables: {severity, probeHealthFilter: null, probeNamesFilter: null}
+        })
+        .then(result => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const probes = (result as any)?.data?.admin?.jahia?.healthCheck?.probes;
+            expect(probes, 'the probes of the health check').to.be.an('array');
+            return (probes as Probe[]).filter(probe => probe.name.indexOf('Hardening') === 0);
+        }) as unknown as Cypress.Chainable<Probe[]>;
+
+/**
+ * Calls the health check as a monitoring tool does: over HTTP, with the answer status that a load
+ * balancer reads. The answer covers the named probes only.
+ */
+export const requestHealthCheck = (probeNames: string[]): Cypress.Chainable<Cypress.Response<{status: {health: string}; probes: Probe[]}>> =>
+    cy.request({
+        url: `/modules/healthcheck?severity=LOW&includes=${probeNames.join(',')}`,
+        auth: {username: 'root', password: Cypress.env('SUPER_USER_PASSWORD')},
+        failOnStatusCode: false
+    });
