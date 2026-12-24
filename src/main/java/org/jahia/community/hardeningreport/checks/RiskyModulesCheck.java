@@ -8,27 +8,14 @@ import org.jahia.community.hardeningreport.model.Severity;
 import java.util.List;
 import java.util.stream.Collectors;
 
-public final class RiskyModulesCheck implements HardeningCheck {
+public final class RiskyModulesCheck extends AbstractHardeningCheck {
     private final List<String> modules;
 
     /** @param modules the symbolic names of the modules that a production server must not run */
     public RiskyModulesCheck(List<String> modules) {
+        super("RiskyModules", Severity.MEDIUM,
+                "Checks that no module of the riskyModules setting is started, such as a Groovy console");
         this.modules = List.copyOf(modules);
-    }
-
-    @Override
-    public String id() {
-        return "RiskyModules";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.MEDIUM;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that no module of the riskyModules setting is started, such as a Groovy console";
     }
 
     @Override

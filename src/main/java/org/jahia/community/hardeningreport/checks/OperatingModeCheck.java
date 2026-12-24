@@ -4,21 +4,11 @@ import org.jahia.community.hardeningreport.facts.JahiaFacts;
 import org.jahia.community.hardeningreport.model.CheckResult;
 import org.jahia.community.hardeningreport.model.Severity;
 
-public final class OperatingModeCheck implements HardeningCheck {
+public final class OperatingModeCheck extends AbstractHardeningCheck {
 
-    @Override
-    public String id() {
-        return "OperatingMode";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.HIGH;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that Jahia does not run in development mode";
+    public OperatingModeCheck() {
+        super("OperatingMode", Severity.HIGH,
+                "Checks that Jahia does not run in development mode");
     }
 
     @Override

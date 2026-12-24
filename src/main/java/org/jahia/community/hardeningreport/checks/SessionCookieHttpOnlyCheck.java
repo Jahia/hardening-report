@@ -4,21 +4,11 @@ import org.jahia.community.hardeningreport.facts.JahiaFacts;
 import org.jahia.community.hardeningreport.model.CheckResult;
 import org.jahia.community.hardeningreport.model.Severity;
 
-public final class SessionCookieHttpOnlyCheck implements HardeningCheck {
+public final class SessionCookieHttpOnlyCheck extends AbstractHardeningCheck {
 
-    @Override
-    public String id() {
-        return "SessionCookieHttpOnly";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.MEDIUM;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the session cookie has the HttpOnly flag";
+    public SessionCookieHttpOnlyCheck() {
+        super("SessionCookieHttpOnly", Severity.MEDIUM,
+                "Checks that the session cookie has the HttpOnly flag");
     }
 
     @Override

@@ -8,23 +8,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-public final class ApiSecurityProfileCheck implements HardeningCheck {
+public final class ApiSecurityProfileCheck extends AbstractHardeningCheck {
     private static final String PID = CorsOriginsCheck.API_SECURITY_PID;
     private static final String FIX = "Set security.profile=default and security.legacyMode=false in " + PID + ".cfg.";
 
-    @Override
-    public String id() {
-        return "ApiSecurityProfile";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.HIGH;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the API security filter uses its default profile";
+    public ApiSecurityProfileCheck() {
+        super("ApiSecurityProfile", Severity.HIGH,
+                "Checks that the API security filter uses its default profile");
     }
 
     @Override

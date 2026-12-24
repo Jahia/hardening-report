@@ -8,24 +8,14 @@ import org.jahia.community.hardeningreport.model.Severity;
 import java.util.List;
 import java.util.stream.Collectors;
 
-public final class ClusterOnlyModulesCheck implements HardeningCheck {
+public final class ClusterOnlyModulesCheck extends AbstractHardeningCheck {
     private static final List<String> MODULES = List.of("brute-force-login-protection", "distributed-sessions");
 
-    @Override
-    public String id() {
-        return "ClusterOnlyModules";
-    }
-
-    @Override
-    public Severity severity() {
+    public ClusterOnlyModulesCheck() {
         // LOW: a standalone server with these modules installed is a documented case, and it must not
         // turn the default health check YELLOW for good.
-        return Severity.LOW;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the security modules that need cluster mode are started when they are installed";
+        super("ClusterOnlyModules", Severity.LOW,
+                "Checks that the security modules that need cluster mode are started when they are installed");
     }
 
     @Override

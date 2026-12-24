@@ -4,21 +4,11 @@ import org.jahia.community.hardeningreport.facts.JahiaFacts;
 import org.jahia.community.hardeningreport.model.CheckResult;
 import org.jahia.community.hardeningreport.model.Severity;
 
-public final class SessionCookieSecureCheck implements HardeningCheck {
+public final class SessionCookieSecureCheck extends AbstractHardeningCheck {
 
-    @Override
-    public String id() {
-        return "SessionCookieSecure";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.LOW;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the web application forces the Secure flag of the session cookie";
+    public SessionCookieSecureCheck() {
+        super("SessionCookieSecure", Severity.LOW,
+                "Checks that the web application forces the Secure flag of the session cookie");
     }
 
     @Override
