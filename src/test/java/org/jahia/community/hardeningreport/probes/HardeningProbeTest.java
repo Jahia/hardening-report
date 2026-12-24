@@ -123,6 +123,70 @@ class HardeningProbeTest {
     }
 
     @Test
+    void anErrorOfTheJvmWhileTheReportIsBuiltGivesAYellowProbeAndDoesNotLeaveTheProbe() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new StackOverflowError();
+        }, () -> Status.WARN);
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.YELLOW);
+        assertThat(status.getMessage()).startsWith("Not checked: the report could not be built (StackOverflowError)")
+                .contains(" Fix: ");
+    }
+
+    @Test
+    void anErrorOfTheJvmWhileTheReportIsBuiltKeepsTheProbeGreenWhenTheHighestHealthIsGreen() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new StackOverflowError();
+        }, () -> Status.PASS);
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.GREEN);
+        assertThat(status.getMessage()).startsWith("Not checked").contains("StackOverflowError");
+    }
+
+    @Test
+    void anErrorThatIsNotALinkageErrorGivesItsClassNameAndNeverItsMessage() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new AssertionError("secret text");
+        }, () -> Status.WARN);
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.YELLOW);
+        assertThat(status.getMessage()).startsWith("Not checked").contains("AssertionError")
+                .doesNotContain("secret text");
+    }
+
+    @Test
+    void anErrorThatIsNotALinkageErrorKeepsTheProbeGreenWhenTheHighestHealthIsGreen() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new AssertionError("secret text");
+        }, () -> Status.PASS);
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.GREEN);
+        assertThat(status.getMessage()).contains("AssertionError").doesNotContain("secret text");
+    }
+
+    @Test
+    void aProbeAnswersEvenWhenTheSettingsFailWithAnErrorOfTheJvm() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new StackOverflowError();
+        }, () -> {
+            throw new AssertionError("secret text");
+        });
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.YELLOW);
+        assertThat(status.getMessage()).startsWith("Not checked").doesNotContain("secret text");
+    }
+
+    @Test
     void aProbeAnswersEvenWhenTheSettingsCannotBeRead() {
         HardeningProbe probe = new HardeningProbe(CHECK, () -> {
             throw new IllegalStateException("no engine");

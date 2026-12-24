@@ -20,7 +20,8 @@ import java.util.function.Supplier;
  * <p>A failed check is RED only when the settings allow RED. A RED probe makes /modules/healthcheck answer an
  * error status, and a load balancer can then take every node out for a finding that a restart does not fix.
  * A check that failed to run is YELLOW at most, and a probe never throws: Server Availability Manager shows a
- * probe that throws as RED.
+ * probe that throws as RED. So the probe catches each exception and each Error, a fatal error of the JVM
+ * included, and answers "Not checked".
  */
 public final class HardeningProbe implements Probe {
     public static final String NAME_PREFIX = "Hardening";
@@ -61,7 +62,9 @@ public final class HardeningProbe implements Probe {
     public ProbeStatus getStatus() {
         try {
             return statusIn(report.get());
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
+            // The probe is the last frame of the module, so it also catches an Error that the engine lets through,
+            // such as a StackOverflowError in a module that a check calls.
             logger.warn("The hardening probe {} could not read its report", getName(), e);
             // The message of the exception stays in the log: it can hold a path or a query.
             return new ProbeStatus(NOT_CHECKED + "the report could not be built (" + e.getClass().getSimpleName()
@@ -102,7 +105,7 @@ public final class HardeningProbe implements Probe {
     private ProbeStatus.Health healthWithoutReport() {
         try {
             return health(Status.ERROR, maxHealth.get());
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | Error e) {
             logger.warn("The hardening probe {} could not read the highest health of the settings", getName(), e);
             return ProbeStatus.Health.YELLOW;
         }
