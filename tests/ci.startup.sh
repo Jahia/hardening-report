@@ -12,4 +12,4 @@ echo " JAHIA_URL: ${JAHIA_URL}"
 
 version=$(node -p "require('./package.json').devDependencies['@jahia/cypress']")
 echo Using @jahia/cypress@$version...
-npx --yes --package @jahia/cypress@$version ci.startup
+npx --yes --package "@jahia/cypress@$version" ci.startup
