@@ -8,6 +8,8 @@ import org.jahia.community.hardeningreport.model.Status;
 import org.jahia.modules.sam.Probe;
 import org.jahia.modules.sam.ProbeSeverity;
 import org.jahia.modules.sam.ProbeStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -17,9 +19,14 @@ import java.util.function.Supplier;
  *
  * <p>A failed check is RED only when the settings allow RED. A RED probe makes /modules/healthcheck answer an
  * error status, and a load balancer can then take every node out for a finding that a restart does not fix.
+ * A check that failed to run is YELLOW at most, and a probe never throws: Server Availability Manager shows a
+ * probe that throws as RED.
  */
 public final class HardeningProbe implements Probe {
     public static final String NAME_PREFIX = "Hardening";
+    private static final String NOT_CHECKED = "Not checked: ";
+    private static final String FIX = " Fix: ";
+    private static final Logger logger = LoggerFactory.getLogger(HardeningProbe.class);
 
     private final HardeningCheck check;
     private final Supplier<HardeningReport> report;
@@ -52,27 +59,52 @@ public final class HardeningProbe implements Probe {
 
     @Override
     public ProbeStatus getStatus() {
-        Optional<CheckOutcome> outcome = report.get().find(check.id());
+        try {
+            return statusIn(report.get());
+        } catch (RuntimeException | LinkageError e) {
+            logger.warn("The hardening probe {} could not read its report", getName(), e);
+            // The message of the exception stays in the log: it can hold a path or a query.
+            return new ProbeStatus(NOT_CHECKED + "the report could not be built (" + e.getClass().getSimpleName()
+                    + ")." + FIX + "Read the cause in the Jahia log.", healthWithoutReport());
+        }
+    }
+
+    private ProbeStatus statusIn(HardeningReport current) {
+        Optional<CheckOutcome> outcome = current.find(check.id());
         if (outcome.isEmpty()) {
-            return new ProbeStatus("Not checked: the check is disabled.", ProbeStatus.Health.GREEN);
+            return new ProbeStatus(NOT_CHECKED + "the check is disabled.", ProbeStatus.Health.GREEN);
         }
         CheckResult result = outcome.get().getResult();
         switch (result.getStatus()) {
             case PASS:
                 return new ProbeStatus(result.getMessage(), ProbeStatus.Health.GREEN);
             case UNKNOWN:
-                return new ProbeStatus("Not checked: " + result.getMessage(), ProbeStatus.Health.GREEN);
+                return new ProbeStatus(NOT_CHECKED + result.getMessage(), ProbeStatus.Health.GREEN);
             default:
-                return new ProbeStatus(result.getMessage() + " Fix: " + result.getRemediation(), health(result.getStatus()));
+                return new ProbeStatus(result.getMessage() + FIX + result.getRemediation(),
+                        health(result.getStatus(), maxHealth.get()));
         }
     }
 
-    private ProbeStatus.Health health(Status status) {
-        Status cap = maxHealth.get();
-        Status shown = status.compareTo(cap) > 0 ? cap : status;
-        if (shown == Status.FAIL) {
-            return ProbeStatus.Health.RED;
+    /**
+     * @param status WARN, FAIL or ERROR
+     * @param cap    the worst check status that the probe shows: PASS keeps every probe GREEN
+     * @return RED only for a failed check when the settings allow RED, YELLOW for the rest
+     */
+    private static ProbeStatus.Health health(Status status, Status cap) {
+        if (cap == Status.PASS) {
+            return ProbeStatus.Health.GREEN;
         }
-        return shown == Status.WARN ? ProbeStatus.Health.YELLOW : ProbeStatus.Health.GREEN;
+        return status == Status.FAIL && cap == Status.FAIL ? ProbeStatus.Health.RED : ProbeStatus.Health.YELLOW;
+    }
+
+    /** The health of a probe that has no report: as for a check that failed to run, and YELLOW without settings. */
+    private ProbeStatus.Health healthWithoutReport() {
+        try {
+            return health(Status.ERROR, maxHealth.get());
+        } catch (RuntimeException | LinkageError e) {
+            logger.warn("The hardening probe {} could not read the highest health of the settings", getName(), e);
+            return ProbeStatus.Health.YELLOW;
+        }
     }
 }

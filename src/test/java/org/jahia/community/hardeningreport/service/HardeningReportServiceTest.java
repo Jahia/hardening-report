@@ -1,6 +1,7 @@
 package org.jahia.community.hardeningreport.service;
 
 import org.jahia.community.hardeningreport.FakeFacts;
+import org.jahia.community.hardeningreport.MovingClock;
 import org.jahia.community.hardeningreport.model.HardeningReport;
 import org.jahia.modules.sam.Probe;
 import org.jahia.modules.sam.ProbeStatus;
@@ -10,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -28,7 +30,8 @@ class HardeningReportServiceTest {
     private final BundleContext context = mock(BundleContext.class);
     @SuppressWarnings("unchecked")
     private final ServiceRegistration<Probe> registration = mock(ServiceRegistration.class);
-    private final HardeningReportService service = new HardeningReportService();
+    private final MovingClock clock = new MovingClock();
+    private final HardeningReportService service = new HardeningReportService(clock);
 
     @BeforeEach
     void setUp() {
@@ -104,11 +107,29 @@ class HardeningReportServiceTest {
     }
 
     @Test
-    void refreshGivesANewReport() {
+    void refreshGivesANewReportOnceTheLastOneHasTheMinimumAge() {
         service.activate(context, Map.of());
         HardeningReport first = service.getReport(false);
+        clock.advance(Duration.ofSeconds(1));
 
         assertThat(service.getReport(false)).isSameAs(first);
         assertThat(service.getReport(true)).isNotSameAs(first);
+    }
+
+    @Test
+    void refreshRightAfterAReportReusesIt() {
+        service.activate(context, Map.of());
+        HardeningReport first = service.getReport(false);
+
+        assertThat(service.getReport(true)).isSameAs(first);
+    }
+
+    @Test
+    void theServiceOfJahiaReadsTheSystemClock() {
+        HardeningReportService stock = new HardeningReportService();
+        stock.setFacts(facts);
+        stock.activate(context, Map.of());
+
+        assertThat(stock.getReport(false).getCheckedAt()).isAfter(clock.instant());
     }
 }

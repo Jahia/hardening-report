@@ -78,6 +78,65 @@ class HardeningProbeTest {
     }
 
     @Test
+    void aCheckThatFailedToRunIsYellowAndGivesTheFix() {
+        ProbeStatus status = probe(CheckResult.error("Did not run.", "Read the log."), Status.WARN).getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.YELLOW);
+        assertThat(status.getMessage()).isEqualTo("Did not run. Fix: Read the log.");
+    }
+
+    @Test
+    void aCheckThatFailedToRunIsNeverRed() {
+        assertThat(probe(CheckResult.error("Did not run.", "Read the log."), Status.FAIL).getStatus().getHealth())
+                .isEqualTo(ProbeStatus.Health.YELLOW);
+    }
+
+    @Test
+    void aCheckThatFailedToRunIsGreenWhenTheHighestHealthIsGreen() {
+        assertThat(probe(CheckResult.error("Did not run.", "Read the log."), Status.PASS).getStatus().getHealth())
+                .isEqualTo(ProbeStatus.Health.GREEN);
+    }
+
+    @Test
+    void aReportThatCannotBeBuiltGivesAYellowProbeThatSaysNotChecked() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new NoSuchMethodError("Checks.all()");
+        }, () -> Status.FAIL);
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.YELLOW);
+        assertThat(status.getMessage()).startsWith("Not checked").contains("NoSuchMethodError", " Fix: ")
+                .doesNotContain("Checks.all");
+    }
+
+    @Test
+    void aReportThatCannotBeBuiltKeepsTheProbeGreenWhenTheHighestHealthIsGreen() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new IllegalStateException("no engine");
+        }, () -> Status.PASS);
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.GREEN);
+        assertThat(status.getMessage()).startsWith("Not checked").contains("IllegalStateException");
+    }
+
+    @Test
+    void aProbeAnswersEvenWhenTheSettingsCannotBeRead() {
+        HardeningProbe probe = new HardeningProbe(CHECK, () -> {
+            throw new IllegalStateException("no engine");
+        }, () -> {
+            throw new IllegalStateException("no settings");
+        });
+
+        ProbeStatus status = probe.getStatus();
+
+        assertThat(status.getHealth()).isEqualTo(ProbeStatus.Health.YELLOW);
+        assertThat(status.getMessage()).startsWith("Not checked");
+    }
+
+    @Test
     void aCheckAbsentFromTheReportIsGreen() {
         HardeningReport empty = new HardeningReport(Instant.now(), List.of());
 

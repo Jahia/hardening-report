@@ -34,7 +34,7 @@ public class GqlHardeningCheck {
     }
 
     @GraphQLField
-    @GraphQLDescription("PASS, WARN, FAIL, or UNKNOWN when the check could not read its input")
+    @GraphQLDescription("PASS, WARN, FAIL, UNKNOWN when this Jahia cannot tell, or ERROR when the check failed to run")
     public String getStatus() {
         return outcome.getResult().getStatus().name();
     }
@@ -52,7 +52,7 @@ public class GqlHardeningCheck {
     }
 
     @GraphQLField
-    @GraphQLDescription("The fix, empty when the check passed or could not run")
+    @GraphQLDescription("What to do: the fix of a WARN or a FAIL, where to find the cause of an ERROR, empty otherwise")
     public String getRemediation() {
         return outcome.getResult().getRemediation();
     }

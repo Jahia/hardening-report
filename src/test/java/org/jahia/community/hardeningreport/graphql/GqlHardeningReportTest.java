@@ -33,4 +33,16 @@ class GqlHardeningReportTest {
         assertThat(first.getRemediation()).isEqualTo("Do this.");
         assertThat(gql.getChecks().get(1).getRemediation()).isEmpty();
     }
+
+    @Test
+    void aCheckThatFailedToRunHasTheStatusErrorAndAFix() {
+        HardeningReport report = new HardeningReport(Instant.parse("2026-12-23T10:00:00Z"), List.of(
+                new CheckOutcome("CsrfGuard", Severity.HIGH, "Checks CSRF", CheckResult.error("Did not run.", "Read the log."))));
+
+        GqlHardeningCheck check = new GqlHardeningReport(report).getChecks().get(0);
+
+        assertThat(check.getStatus()).isEqualTo("ERROR");
+        assertThat(check.getMessage()).isEqualTo("Did not run.");
+        assertThat(check.getRemediation()).isEqualTo("Read the log.");
+    }
 }
