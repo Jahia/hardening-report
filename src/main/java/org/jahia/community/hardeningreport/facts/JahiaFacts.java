@@ -5,8 +5,9 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * What the checks read from the running Jahia. Every method only reads. A method may throw a
- * {@link FactsException} when its source is unreadable: the check that called it then reports UNKNOWN.
+ * What the checks read from the running Jahia. No method writes a setting, a node or a file itself, and
+ * {@link #rootSecondFactors()} states the one call after which another module can write. A method may throw a
+ * {@link FactsException} when its source is unreadable: the check that called it then reports ERROR.
  */
 public interface JahiaFacts {
 
@@ -41,6 +42,9 @@ public interface JahiaFacts {
     Optional<Boolean> rootDirectLoginDenied();
 
     /**
+     * Asks the MFA modules. After an upgrade from the MFA modules 0.4, they can then copy the state of root to
+     * their own record tree, once. It is the only call of the module after which the repository can change.
+     *
      * @return the types of the second factors that the root account has set up, such as totp, empty when no
      *         started MFA module can tell
      */

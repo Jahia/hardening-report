@@ -8,12 +8,16 @@ import org.jahia.community.hardeningreport.model.CheckResult;
 import org.jahia.community.hardeningreport.model.Severity;
 import org.jahia.community.hardeningreport.model.Status;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 class ChecksTest {
     private static final String API_SECURITY = "org.jahia.bundles.api.security";
@@ -21,6 +25,10 @@ class ChecksTest {
     private static final String KARAF_SHELL = "org.apache.karaf.shell";
     private static final String SUDO = "org.jahia.community.sudo";
     private static final String MFA = "org.jahia.modules.mfa.extensions";
+    private static final String ALLOWED_IPS = "rootLogin.allowedIps";
+    private static final String CLIENT_IP_HEADER = "rootLogin.clientIpHeader";
+    private static final String TRUST_CONTAINER = "rootLogin.trustContainerAddress";
+    private static final String PROXY_OVERWRITES_THE_HEADER = "use it only behind a reverse proxy that overwrites the header";
 
     private final FakeFacts facts = new FakeFacts();
 
@@ -42,6 +50,47 @@ class ChecksTest {
         List<String> ids = Checks.all(List.of()).stream().map(HardeningCheck::id).collect(Collectors.toList());
 
         assertThat(ids).doesNotHaveDuplicates().allMatch(id -> id.matches("[A-Za-z]+"));
+    }
+
+    @Test
+    void idsGivesTheIdOfEachCheckInTheOrderOfTheReport() {
+        List<String> ids = Checks.ids();
+
+        assertThat(ids).hasSize(14).startsWith("OperatingMode").endsWith("RootSecondFactor");
+    }
+
+    @Test
+    void aCheckGivesTheIdSeverityAndDescriptionOfItsDeclaration() {
+        HardeningCheck check = new OperatingModeCheck();
+
+        assertThat(check.id()).isEqualTo("OperatingMode");
+        assertThat(check.severity()).isEqualTo(Severity.HIGH);
+        assertThat(check.description()).isEqualTo("Checks that Jahia does not run in development mode");
+    }
+
+    @Test
+    void everyCheckHasASeverityAndADescriptionOfWhatItVerifies() {
+        List<HardeningCheck> checks = Checks.all(List.of());
+
+        assertThat(checks).hasSize(14).allSatisfy(check -> {
+            assertThat(check.severity()).isNotNull();
+            assertThat(check.description()).startsWith("Checks that ");
+        });
+    }
+
+    @Test
+    void theSeverityOfEachCheckIsTheDocumentedOne() {
+        Map<String, Severity> severities = Checks.all(List.of()).stream()
+                .collect(Collectors.toMap(HardeningCheck::id, HardeningCheck::severity));
+
+        assertThat(severities).containsOnly(
+                entry("OperatingMode", Severity.HIGH), entry("ApiSecurityProfile", Severity.HIGH),
+                entry("CorsOrigins", Severity.HIGH), entry("CsrfGuard", Severity.HIGH),
+                entry("GraphqlIntrospection", Severity.MEDIUM), entry("ContentSecurityPolicy", Severity.MEDIUM),
+                entry("ApiTokenExpiry", Severity.MEDIUM), entry("SessionCookieHttpOnly", Severity.MEDIUM),
+                entry("SessionCookieSecure", Severity.LOW), entry("ClusterOnlyModules", Severity.LOW),
+                entry("RiskyModules", Severity.MEDIUM), entry("KarafSshConsole", Severity.LOW),
+                entry("RootDirectLogin", Severity.LOW), entry("RootSecondFactor", Severity.LOW));
     }
 
     @Test
@@ -106,6 +155,17 @@ class ChecksTest {
         assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.FAIL);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"off", "no", "0", "", "false # temporary", " true", "FALSE"})
+    void csrfGuardFailsWhenItsSwitchHoldsAnythingButTrue(String value) {
+        facts.config(CSRF_GLOBAL, "jahia.csrf-guard.enabled", value);
+
+        CheckResult result = new CsrfGuardCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.FAIL);
+        assertThat(result.getRemediation()).contains("jahia.csrf-guard.enabled=true");
+    }
+
     @Test
     void csrfGuardFailsWhenTheOwaspLibraryIsSwitchedOff() {
         facts.config("org.owasp.csrfguard", "org.owasp.csrfguard.Enabled", "FALSE");
@@ -113,11 +173,51 @@ class ChecksTest {
         assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.FAIL);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"off", "0", " true", "false # temporary"})
+    void csrfGuardFailsWhenTheSwitchOfTheOwaspLibraryHoldsAnythingButTrue(String value) {
+        facts.config("org.owasp.csrfguard", "org.owasp.csrfguard.Enabled", value);
+
+        assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.FAIL);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void csrfGuardPassesWhenTheSwitchOfTheOwaspLibraryIsBlankBecauseTheLibraryThenTakesItsDefault(String value) {
+        facts.config("org.owasp.csrfguard", "org.owasp.csrfguard.Enabled", value);
+
+        assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
     @Test
     void csrfGuardWarnsWhenCrossSiteWriteProtectionIsOff() {
         facts.config(CSRF_GLOBAL, "jahia.csrf-guard.crossSiteWriteProtection.enabled", "false");
 
         assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.WARN);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"off", "no", "", "false # temporary"})
+    void csrfGuardWarnsWhenTheSwitchOfCrossSiteWriteProtectionHoldsAnythingButTrue(String value) {
+        facts.config(CSRF_GLOBAL, "jahia.csrf-guard.crossSiteWriteProtection.enabled", value);
+
+        assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.WARN);
+    }
+
+    @Test
+    void csrfGuardPassesWhenEachSwitchIsTrueWhateverTheCase() {
+        facts.config(CSRF_GLOBAL, "jahia.csrf-guard.enabled", "TRUE");
+        facts.config(CSRF_GLOBAL, "jahia.csrf-guard.crossSiteWriteProtection.enabled", "True");
+        facts.config("org.owasp.csrfguard", "org.owasp.csrfguard.Enabled", "true");
+
+        assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
+    @Test
+    void csrfGuardPassesWhenAConfigurationHoldsNoSwitch() {
+        facts.config(CSRF_GLOBAL, "jahia.csrf-guard.servletAlias", "/CsrfServlet");
+
+        assertThat(new CsrfGuardCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
     }
 
     @Test
@@ -170,25 +270,43 @@ class ChecksTest {
 
     @Test
     void apiTokensWarnOnTokensWithoutExpiry() {
-        facts.tokens = new TokenStats(5, 2, false);
+        facts.tokens = new TokenStats(2, false);
 
         CheckResult result = new ApiTokenExpiryCheck().evaluate(facts);
 
         assertThat(result.getStatus()).isEqualTo(Status.WARN);
-        assertThat(result.getMessage()).contains("2 of 5");
+        assertThat(result.getMessage()).startsWith("2 active tokens");
     }
 
     @Test
     void apiTokensSayWhenTheCountIsALowerBound() {
-        facts.tokens = new TokenStats(1000, 1, true);
+        facts.tokens = new TokenStats(1000, true);
 
-        assertThat(new ApiTokenExpiryCheck().evaluate(facts).getMessage()).startsWith("At least 1 of 1000");
+        assertThat(new ApiTokenExpiryCheck().evaluate(facts).getMessage()).startsWith("At least 1000 active tokens");
+    }
+
+    @Test
+    void apiTokensPassWhenNoActiveTokenIsWithoutExpiry() {
+        facts.tokens = new TokenStats(0, false);
+
+        assertThat(new ApiTokenExpiryCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
+    @Test
+    void apiTokensDoNotPassWhenTheSearchStoppedAtItsLimitWithNoTokenWithoutExpiry() {
+        facts.tokens = new TokenStats(0, true);
+
+        CheckResult result = new ApiTokenExpiryCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("did not read every token");
+        assertThat(result.getRemediation()).isNotEmpty();
     }
 
     @Test
     void apiTokensPassWhenTheModuleIsAbsent() {
         facts.bundles.remove("personal-api-tokens");
-        facts.tokens = new TokenStats(5, 2, false);
+        facts.tokens = new TokenStats(2, false);
 
         assertThat(new ApiTokenExpiryCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
     }
@@ -324,12 +442,118 @@ class ChecksTest {
     @Test
     void rootDirectLoginNamesTheAllowedAddressesWhenItPasses() {
         sudoStarted(true);
-        facts.config(SUDO, "rootLogin.allowedIps", "10.0.0.0/8");
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8");
 
         CheckResult result = new RootDirectLoginCheck().evaluate(facts);
 
         assertThat(result.getStatus()).isEqualTo(Status.PASS);
         assertThat(result.getMessage()).contains("rootLogin.allowedIps");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0.0.0/0", "10.0.0.1, ::/0", "10.0.0.1 0.0.0.0/0", "192.168.1.7/00", "0.0.0.0/+0", "0.0.0.0/-0"})
+    void rootDirectLoginWarnsWhenTheAllowedAddressesCoverEveryAddress(String allowedIps) {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, allowedIps);
+
+        CheckResult result = new RootDirectLoginCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("rootLogin.allowedIps", "every address");
+        assertThat(result.getRemediation()).contains("rootLogin.allowedIps");
+    }
+
+    @Test
+    void rootDirectLoginStillPassesWithSeveralNarrowBlocks() {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8, 192.168.1.10,, 2001:db8::/32 ");
+
+        assertThat(new RootDirectLoginCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0.0.0/1, 128.0.0.0/1", "10.0.0.0/7", "10.0.0.1, 2001:db8::/15", "::/1"})
+    void rootDirectLoginWarnsWhenAnAllowedBlockCoversAVeryLargeRange(String allowedIps) {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, allowedIps);
+
+        CheckResult result = new RootDirectLoginCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains(ALLOWED_IPS, "very large range of addresses", "/8", "/16")
+                .doesNotContain("every address");
+        assertThat(result.getRemediation()).contains(ALLOWED_IPS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"10.0.0.0/8", "2001:db8::/16", "10.0.0.0/x", "10.0.0.0/", "10.0.0.0/-1", "10.0.0.0/8/0"})
+    void rootDirectLoginPassesWhenNoPrefixIsVeryShortOrWhenThePrefixIsNotANumber(String allowedIps) {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, allowedIps);
+
+        assertThat(new RootDirectLoginCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
+    @Test
+    void rootDirectLoginWarnsWhenTheSudoModuleReadsTheClientAddressFromANamedHeader() {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8");
+        facts.config(SUDO, CLIENT_IP_HEADER, " X-Real-IP ");
+
+        CheckResult result = new RootDirectLoginCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains(CLIENT_IP_HEADER, ALLOWED_IPS).doesNotContain("X-Real-IP");
+        assertThat(result.getRemediation()).contains(CLIENT_IP_HEADER, PROXY_OVERWRITES_THE_HEADER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", " TRUE "})
+    void rootDirectLoginWarnsWhenTheSudoModuleTrustsTheAddressOfTheServletContainer(String trust) {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8");
+        facts.config(SUDO, TRUST_CONTAINER, trust);
+
+        CheckResult result = new RootDirectLoginCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains(TRUST_CONTAINER, ALLOWED_IPS, "X-Forwarded-For");
+        assertThat(result.getRemediation()).contains(TRUST_CONTAINER + "=false", PROXY_OVERWRITES_THE_HEADER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"false", "", "yes"})
+    void rootDirectLoginPassesWhenTheSudoModuleReadsTheAddressOfThePeer(String trust) {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8");
+        facts.config(SUDO, TRUST_CONTAINER, trust);
+        facts.config(SUDO, CLIENT_IP_HEADER, " ");
+
+        CheckResult result = new RootDirectLoginCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.PASS);
+        assertThat(result.getMessage()).contains(ALLOWED_IPS);
+    }
+
+    @Test
+    void rootDirectLoginIgnoresTheSourceOfTheClientAddressWhenNoAddressIsAllowed() {
+        sudoStarted(true);
+        facts.config(SUDO, CLIENT_IP_HEADER, "X-Real-IP");
+        facts.config(SUDO, TRUST_CONTAINER, "true");
+
+        assertThat(new RootDirectLoginCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
+    @Test
+    void rootDirectLoginWarnsAboutAWideBlockBeforeTheSourceOfTheClientAddress() {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, "0.0.0.0/0");
+        facts.config(SUDO, CLIENT_IP_HEADER, "X-Real-IP");
+
+        CheckResult result = new RootDirectLoginCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("every address").doesNotContain(CLIENT_IP_HEADER);
     }
 
     @Test
@@ -402,6 +626,93 @@ class ChecksTest {
         assertThat(result.getMessage()).contains("loginGate.ipWhitelist");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0.0.0/0", "10.0.0.0/8, ::/0", "10.0.0.0/8 0.0.0.0/0"})
+    void rootSecondFactorWarnsWhenTheAddressesThatPassTheLoginGateCoverEveryAddress(String whitelist) {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", whitelist);
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("loginGate.ipWhitelist", "every address");
+        assertThat(result.getRemediation()).contains("loginGate.ipWhitelist");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0.0.0/+0", "0.0.0.0/-0"})
+    void rootSecondFactorReadsThePrefixOfABlockAsTheMfaModulesDo(String whitelist) {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", whitelist);
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("every address");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.0.0.0/1, 128.0.0.0/1", "10.0.0.0/7", "10.0.0.1, 2001:db8::/15"})
+    void rootSecondFactorWarnsWhenABlockThatPassesTheLoginGateCoversAVeryLargeRange(String whitelist) {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", whitelist);
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("loginGate.ipWhitelist", "very large range of addresses", "/8", "/16")
+                .doesNotContain("every address");
+        assertThat(result.getRemediation()).contains("loginGate.ipWhitelist");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"10.0.0.0/8", "2001:db8::/16", "10.0.0.0/x", "10.0.0.0/-1"})
+    void rootSecondFactorPassesWhenNoPrefixIsVeryShortOrWhenThePrefixIsNotANumber(String whitelist) {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", whitelist);
+
+        assertThat(new RootSecondFactorCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+    }
+
+    @Test
+    void rootSecondFactorWarnsWhenTheLoginGateReadsTheClientAddressFromAHeader() {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", "10.0.0.0/8");
+        facts.config(MFA, "loginGate.trustForwardedFor", "true");
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.WARN);
+        assertThat(result.getMessage()).contains("X-Forwarded-For", "loginGate.ipWhitelist");
+        assertThat(result.getRemediation()).contains("loginGate.trustForwardedFor",
+                "use it only behind a reverse proxy that overwrites the X-Forwarded-For header");
+    }
+
+    @Test
+    void rootSecondFactorKeepsItsNoteWhenTheLoginGateReadsTheSocketAddress() {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", "10.0.0.0/8");
+        facts.config(MFA, "loginGate.trustForwardedFor", "false");
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.PASS);
+        assertThat(result.getMessage()).contains("loginGate.ipWhitelist");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " , ,"})
+    void rootSecondFactorIgnoresTheHeaderSettingWhenNoAddressPassesTheLoginGate(String whitelist) {
+        mfaStarted("totp", "totp");
+        facts.config(MFA, "loginGate.ipWhitelist", whitelist);
+        facts.config(MFA, "loginGate.trustForwardedFor", "true");
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.PASS);
+        assertThat(result.getMessage()).doesNotContain("ipWhitelist");
+    }
+
     @Test
     void rootSecondFactorWarnsWhenABasicHeaderPassesTheLoginGate() {
         mfaStarted("totp", "totp");
@@ -434,8 +745,30 @@ class ChecksTest {
     @Test
     void rootSecondFactorStillCountsWhenRootSignsInFromAllowedAddresses() {
         sudoStarted(true);
-        facts.config(SUDO, "rootLogin.allowedIps", "10.0.0.0/8");
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8");
 
         assertThat(new RootSecondFactorCheck().evaluate(facts).getStatus()).isEqualTo(Status.WARN);
+    }
+
+    @Test
+    void rootSecondFactorStillCountsWhenTheSudoModuleReadsTheAllowedAddressFromAHeader() {
+        sudoStarted(true);
+        facts.config(SUDO, ALLOWED_IPS, "10.0.0.0/8");
+        facts.config(SUDO, CLIENT_IP_HEADER, "X-Real-IP");
+
+        assertThat(new RootDirectLoginCheck().evaluate(facts).getStatus()).isEqualTo(Status.WARN);
+        assertThat(new RootSecondFactorCheck().evaluate(facts).getStatus()).isEqualTo(Status.WARN);
+    }
+
+    @Test
+    void rootSecondFactorIsNotNeededWhenNoAddressIsAllowedWhateverTheSourceOfTheClientAddress() {
+        sudoStarted(true);
+        facts.config(SUDO, CLIENT_IP_HEADER, "X-Real-IP");
+        facts.config(SUDO, TRUST_CONTAINER, "true");
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.PASS);
+        assertThat(result.getMessage()).contains("cannot sign in directly");
     }
 }

@@ -1,11 +1,17 @@
 package org.jahia.community.hardeningreport.checks;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /** The list of the checks, in the order of the report. */
 public final class Checks {
 
     private Checks() {
+    }
+
+    /** @return the id of each check, in the order of the report */
+    public static List<String> ids() {
+        return all(List.of()).stream().map(HardeningCheck::id).collect(Collectors.toUnmodifiableList());
     }
 
     /** @param riskyModules the modules that {@link RiskyModulesCheck} looks for */

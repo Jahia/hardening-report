@@ -16,27 +16,22 @@ import java.util.stream.Collectors;
  * enforced: without enforcement, the core login of Jahia accepts the password alone. So the check passes only
  * when root has set up a factor that is enforced.
  */
-public final class RootSecondFactorCheck implements HardeningCheck {
+public final class RootSecondFactorCheck extends AbstractHardeningCheck {
     static final String PID = "org.jahia.modules.mfa.extensions";
     private static final String MODULE = "mfa-factors-extensions";
+    private static final String FILE = PID + ".cfg";
     private static final String ENFORCED_KEY = "enforcedFactors";
     private static final String BASIC_AUTH_KEY = "loginGate.gateBasicAuth";
     private static final String WHITELIST_KEY = "loginGate.ipWhitelist";
+    private static final String FORWARDED_KEY = "loginGate.trustForwardedFor";
+    private static final String FORWARDED_HEADER = "X-Forwarded-For";
+    private static final String NARROW_LIST_FIX = "List only trusted addresses in " + WHITELIST_KEY + " in " + FILE
+            + ".";
 
-    @Override
-    public String id() {
-        return "RootSecondFactor";
-    }
-
-    @Override
-    public Severity severity() {
+    public RootSecondFactorCheck() {
         // LOW: a stock Jahia has no second factor, so the check warns on each one.
-        return Severity.LOW;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the root account has a second factor that the MFA modules enforce";
+        super("RootSecondFactor", Severity.LOW,
+                "Checks that the root account has a second factor that the MFA modules enforce");
     }
 
     @Override
@@ -56,7 +51,7 @@ public final class RootSecondFactorCheck implements HardeningCheck {
                 .map(factor -> factor.toLowerCase(Locale.ROOT)).collect(Collectors.toList());
         if (enforced.isEmpty()) {
             return CheckResult.warn("The root account can sign in with a password only: no second factor is enforced.",
-                    "Set up a factor for root, then list this factor in " + ENFORCED_KEY + " in " + PID + ".cfg.");
+                    "Set up a factor for root, then list this factor in " + ENFORCED_KEY + " in " + FILE + ".");
         }
         Optional<List<String>> factors = facts.rootSecondFactors();
         if (factors.isEmpty()) {
@@ -75,12 +70,36 @@ public final class RootSecondFactorCheck implements HardeningCheck {
         }
         if (Configs.isFalse(config, BASIC_AUTH_KEY)) {
             return CheckResult.warn("A request with the password of root in an HTTP Basic header needs no second"
-                    + " factor.", "Set " + BASIC_AUTH_KEY + "=true in " + PID + ".cfg.");
+                    + " factor.", "Set " + BASIC_AUTH_KEY + "=true in " + FILE + ".");
         }
+        List<String> whitelist = AddressLists.entries(config, WHITELIST_KEY);
         String message = "The root account has set up an enforced second factor: " + String.join(", ", usable) + ".";
-        if (!Configs.value(config, WHITELIST_KEY).isEmpty()) {
-            message += " A client from an address of " + WHITELIST_KEY + " still signs in with a password only.";
+        if (whitelist.isEmpty()) {
+            return CheckResult.pass(message);
         }
-        return CheckResult.pass(message);
+        return withWhitelist(config, whitelist, message);
+    }
+
+    /** A client from an address of the list signs in with a password only, so the list must stay narrow. */
+    private static CheckResult withWhitelist(Optional<Map<String, String>> config, List<String> whitelist,
+            String message) {
+        if (AddressLists.coverEveryAddress(whitelist)) {
+            return CheckResult.warn(WHITELIST_KEY + " holds a block with the prefix /0, which covers every address,"
+                    + " so no client needs a second factor.", NARROW_LIST_FIX);
+        }
+        if (AddressLists.coverVeryLargeRange(whitelist)) {
+            return CheckResult.warn(WHITELIST_KEY + " holds " + AddressLists.VERY_SHORT_PREFIX + ", which covers a"
+                    + " very large range of addresses: a client from this range needs no second factor.",
+                    NARROW_LIST_FIX);
+        }
+        if (Configs.isTrue(config, FORWARDED_KEY)) {
+            return CheckResult.warn("The MFA modules read the client address from the " + FORWARDED_HEADER
+                    + " header. A client that sends this header with an address of " + WHITELIST_KEY
+                    + " signs in with a password only, unless a reverse proxy overwrites the header.",
+                    "Set " + FORWARDED_KEY + "=false in " + FILE + ", or use it only behind a reverse proxy that"
+                            + " overwrites the " + FORWARDED_HEADER + " header.");
+        }
+        return CheckResult.pass(message + " A client from an address of " + WHITELIST_KEY
+                + " still signs in with a password only.");
     }
 }

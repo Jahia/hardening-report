@@ -8,8 +8,18 @@ import org.osgi.framework.ServiceReference;
 import org.osgi.service.cm.Configuration;
 import org.osgi.service.cm.ConfigurationAdmin;
 
+import javax.jcr.Node;
+import javax.jcr.NodeIterator;
+import javax.jcr.Property;
+import javax.jcr.RepositoryException;
+import javax.jcr.query.Query;
+import javax.jcr.query.QueryManager;
+import javax.jcr.query.QueryResult;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Hashtable;
+import java.util.Iterator;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,7 +30,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The facts that need no repository. The lab test covers the sites and the tokens, which need one. */
+/**
+ * The facts that need no repository. The lab test covers the sites, which need one. The token count runs here
+ * on a query manager that gives prepared nodes.
+ */
 class OsgiJahiaFactsTest {
     private static final String GRAPHQL_CONFIG = "org.jahia.modules.graphql.provider.dxm.config.DXGraphQLConfig";
     private static final String SUDO_SERVICE = "org.jahia.community.sudo.elevation.ElevationService";
@@ -139,6 +152,22 @@ class OsgiJahiaFactsTest {
     }
 
     @Test
+    void aFatalErrorOfTheJvmInsideTheCalledModuleIsThrownAgainAndNotWrapped() {
+        graphqlConfigService(new WithFatalSetting());
+
+        assertThatThrownBy(facts::introspectionCheckEnabled).isInstanceOf(OutOfMemoryError.class);
+        verify(context).ungetService(context.getServiceReference(GRAPHQL_CONFIG));
+    }
+
+    @Test
+    void anOrdinaryErrorInsideTheCalledModuleStaysAFactsException() {
+        graphqlConfigService(new WithBrokenSetting());
+
+        assertThatThrownBy(facts::introspectionCheckEnabled).isInstanceOf(FactsException.class)
+                .hasRootCauseInstanceOf(AssertionError.class);
+    }
+
+    @Test
     void rootLoginStateIsReadFromTheSudoService() {
         service(SUDO_SERVICE, new SudoService(new RootLogin(true)));
 
@@ -185,6 +214,133 @@ class OsgiJahiaFactsTest {
         service(MFA_DIRECTORY, new MfaDirectory(null));
 
         assertThatThrownBy(facts::rootSecondFactors).isInstanceOf(FactsException.class);
+    }
+
+    private static Node token(Boolean active, boolean expires) throws RepositoryException {
+        Node node = mock(Node.class);
+        when(node.hasProperty("active")).thenReturn(active != null);
+        if (active != null) {
+            Property flag = mock(Property.class);
+            when(flag.getBoolean()).thenReturn(active);
+            when(node.getProperty("active")).thenReturn(flag);
+        }
+        when(node.hasProperty("expirationDate")).thenReturn(expires);
+        return node;
+    }
+
+    private static QueryManager queryManagerThatFinds(List<Node> nodes) throws RepositoryException {
+        Query query = mock(Query.class);
+        QueryResult result = mock(QueryResult.class);
+        when(result.getNodes()).thenReturn(new ListNodeIterator(nodes));
+        when(query.execute()).thenReturn(result);
+        QueryManager queryManager = mock(QueryManager.class);
+        when(queryManager.createQuery(anyString(), anyString())).thenReturn(query);
+        return queryManager;
+    }
+
+    @Test
+    void theTokenSearchSelectsTheActiveTokensWithoutExpiryAndHasALimit() throws Exception {
+        Query query = mock(Query.class);
+        QueryResult result = mock(QueryResult.class);
+        when(result.getNodes()).thenReturn(new ListNodeIterator(List.of()));
+        when(query.execute()).thenReturn(result);
+        QueryManager queryManager = mock(QueryManager.class);
+        when(queryManager.createQuery(OsgiJahiaFacts.TOKEN_QUERY, Query.JCR_SQL2)).thenReturn(query);
+
+        TokenStats stats = OsgiJahiaFacts.countTokens(queryManager);
+
+        assertThat(OsgiJahiaFacts.TOKEN_QUERY).contains("[patnt:token]", "[expirationDate] IS NULL", "[active] IS NULL",
+                "[active] = true");
+        verify(query).setLimit(OsgiJahiaFacts.MAX_TOKENS + 1L);
+        assertThat(stats.getWithoutExpiry()).isZero();
+        assertThat(stats.isTruncated()).isFalse();
+    }
+
+    @Test
+    void theTokenCountKeepsOnlyTheActiveTokensWithoutExpiry() throws Exception {
+        List<Node> nodes = List.of(token(true, false), token(null, false), token(false, false), token(true, true));
+
+        TokenStats stats = OsgiJahiaFacts.countTokens(queryManagerThatFinds(nodes));
+
+        assertThat(stats.getWithoutExpiry()).isEqualTo(2);
+        assertThat(stats.isTruncated()).isFalse();
+    }
+
+    @Test
+    void manyInactiveTokensDoNotHideAnActiveTokenWithoutExpiry() throws Exception {
+        List<Node> nodes = new ArrayList<>(Collections.nCopies(OsgiJahiaFacts.MAX_TOKENS - 1, token(false, false)));
+        nodes.add(token(true, false));
+
+        TokenStats stats = OsgiJahiaFacts.countTokens(queryManagerThatFinds(nodes));
+
+        assertThat(stats.getWithoutExpiry()).isEqualTo(1);
+        assertThat(stats.isTruncated()).isFalse();
+    }
+
+    @Test
+    void theTokenCountSaysWhenInactiveTokensFillTheLimit() throws Exception {
+        List<Node> nodes = new ArrayList<>(Collections.nCopies(OsgiJahiaFacts.MAX_TOKENS, token(false, false)));
+        nodes.add(token(true, false));
+
+        TokenStats stats = OsgiJahiaFacts.countTokens(queryManagerThatFinds(nodes));
+
+        assertThat(stats.getWithoutExpiry()).isZero();
+        assertThat(stats.isTruncated()).isTrue();
+    }
+
+    @Test
+    void theTokenCountIsALowerBoundWhenMoreTokensThanTheLimitHaveNoExpiry() throws Exception {
+        List<Node> nodes = Collections.nCopies(OsgiJahiaFacts.MAX_TOKENS + 1, token(true, false));
+
+        TokenStats stats = OsgiJahiaFacts.countTokens(queryManagerThatFinds(nodes));
+
+        assertThat(stats.getWithoutExpiry()).isEqualTo(OsgiJahiaFacts.MAX_TOKENS);
+        assertThat(stats.isTruncated()).isTrue();
+    }
+
+    /** The nodes of a query result, in the order of a list. */
+    private static final class ListNodeIterator implements NodeIterator {
+        private final Iterator<Node> nodes;
+        private final long size;
+        private long position;
+
+        ListNodeIterator(List<Node> nodes) {
+            this.nodes = nodes.iterator();
+            this.size = nodes.size();
+        }
+
+        @Override
+        public Node nextNode() {
+            position++;
+            return nodes.next();
+        }
+
+        @Override
+        public void skip(long skipNum) {
+            for (long i = 0; i < skipNum; i++) {
+                nextNode();
+            }
+        }
+
+        @Override
+        public long getSize() {
+            return size;
+        }
+
+        @Override
+        public long getPosition() {
+            return position;
+        }
+
+        @Override
+        public boolean hasNext() {
+            return nodes.hasNext();
+        }
+
+        @Override
+        public Object next() {
+            return nextNode();
+        }
     }
 
     /** The shape of the ElevationService of jahia-sudo that the reader calls by name. */
@@ -248,6 +404,18 @@ class OsgiJahiaFactsTest {
     public static final class WithFailingSetting {
         public boolean isIntrospectionCheckEnabled() {
             throw new IllegalStateException("not ready");
+        }
+    }
+
+    public static final class WithFatalSetting {
+        public boolean isIntrospectionCheckEnabled() {
+            throw new OutOfMemoryError("simulated");
+        }
+    }
+
+    public static final class WithBrokenSetting {
+        public boolean isIntrospectionCheckEnabled() {
+            throw new AssertionError("broken");
         }
     }
 }
