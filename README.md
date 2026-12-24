@@ -92,6 +92,10 @@ with a password only. Both checks therefore warn when these modules are not inst
 - `RootSecondFactor` passes when `root` has set up a factor that the setting `enforcedFactors` of
   the MFA modules lists. A factor that is not enforced does not count, because the core login of
   Jahia then accepts the password alone.
+- `RootSecondFactor` ignores the letter case when it compares the factor types of `root` with
+  `enforcedFactors`, as the MFA modules do. A factor of type `WebAuthn` therefore counts when
+  `enforcedFactors` lists `webauthn`. The message and the fix of the check give each factor type in
+  lower case.
 - `RootSecondFactor` warns when `loginGate.gateBasicAuth` is `false`, because a password in an
   HTTP Basic header then needs no second factor.
 - `RootSecondFactor` names `loginGate.ipWhitelist` when this setting holds addresses. A client
@@ -149,8 +153,12 @@ The message of a probe that is not GREEN ends with the fix, after the word `Fix:
 
 An ERROR is not an UNKNOWN. A check that fails to run sees nothing, so its probe is YELLOW until a
 person reads the Jahia log. When `maxHealth` is `GREEN`, this probe stays GREEN like the others.
+
 When the module cannot build the report at all, the message of each probe starts with
-"Not checked". Each probe is then YELLOW, or GREEN when `maxHealth` is `GREEN`. A hardening probe never makes the health check fail because of an error in a check.
+"Not checked". Each probe is then YELLOW, or GREEN when `maxHealth` is `GREEN`. A fatal error of the
+JVM in one check has this effect, for example a `StackOverflowError` in a module that the check
+calls. The message of each probe then names the class of the error, and the Jahia log gives the
+details. A hardening probe never makes the health check fail because of an error in a check.
 
 **A failed check is YELLOW by default, not RED.** A RED probe makes `/modules/healthcheck` answer
 an error status, 503 by default. A load balancer that reads this status can then take every node

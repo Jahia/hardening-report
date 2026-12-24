@@ -83,13 +83,16 @@ A change must keep each of these rules.
   them write their record of `root` once. Add no other call that can write.
 - A probe is never RED unless `maxHealth` is `RED`, and the default is `YELLOW`. A RED probe can make
   a load balancer take out every node, and a restart does not fix a finding.
-- A probe never throws. SAM shows a probe that throws as RED.
+- A probe never throws, because SAM shows a probe that throws as RED. `HardeningProbe` catches each
+  `RuntimeException` and each `Error`, a fatal error of the JVM included. The probe then answers
+  "Not checked", and its health is YELLOW at most.
 - A check never passes when it could not read what it verifies, because a false PASS hides a risk:
   - UNKNOWN when this Jahia cannot tell;
   - ERROR when the check failed to run;
   - WARN when the data is truncated and shows no problem.
 - One failed check never hides the others. `ReportEngine` turns its exception into an ERROR result.
-  It does not catch a fatal error of the JVM.
+  It does not catch a fatal error of the JVM. Such an error leaves the engine, and only
+  `HardeningProbe` catches it: each probe then answers "Not checked".
 - A report or a probe message holds only the class name of a failure, never an exception message. A
   message can hold a path or a query. The details go to the Jahia log.
 - A report or a probe message never holds a configuration value that can be a secret, or the
