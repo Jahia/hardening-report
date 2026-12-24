@@ -58,6 +58,8 @@ public final class HardeningProbe implements Probe {
         return ProbeSeverity.valueOf(check.severity().name());
     }
 
+    // The catch of Error is deliberate: Server Availability Manager shows a probe that throws as RED.
+    @SuppressWarnings("java:S1181")
     @Override
     public ProbeStatus getStatus() {
         try {
@@ -102,6 +104,8 @@ public final class HardeningProbe implements Probe {
     }
 
     /** The health of a probe that has no report: as for a check that failed to run, and YELLOW without settings. */
+    // The catch of Error is deliberate: this method runs in the catch block of getStatus, which must not throw.
+    @SuppressWarnings("java:S1181")
     private ProbeStatus.Health healthWithoutReport() {
         try {
             return health(Status.ERROR, maxHealth.get());
