@@ -62,7 +62,9 @@ public final class RootSecondFactorCheck extends AbstractHardeningCheck {
 
     private static CheckResult enforcedFor(Optional<Map<String, String>> config, List<String> enforced,
             List<String> rootFactors) {
-        List<String> usable = rootFactors.stream().filter(enforced::contains).collect(Collectors.toList());
+        // The MFA modules compare the types of the factors without the letter case, so the check does too.
+        List<String> usable = rootFactors.stream().map(factor -> factor.toLowerCase(Locale.ROOT))
+                .filter(enforced::contains).collect(Collectors.toList());
         if (usable.isEmpty()) {
             return CheckResult.warn("The root account has set up none of the enforced second factors, so a person"
                     + " who has its password can still sign in.",

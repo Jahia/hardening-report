@@ -615,6 +615,17 @@ class ChecksTest {
         assertThat(result.getMessage()).contains("totp").doesNotContain("ipWhitelist");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"webauthn", "WebAuthn", "WEBAUTHN"})
+    void rootSecondFactorComparesTheFactorTypesWithoutTheLetterCaseAsTheMfaModulesDo(String enforcedFactors) {
+        mfaStarted(enforcedFactors, "WebAuthn");
+
+        CheckResult result = new RootSecondFactorCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.PASS);
+        assertThat(result.getMessage()).contains("enforced second factor").doesNotContain("none of the enforced");
+    }
+
     @Test
     void rootSecondFactorNamesTheAddressesThatPassTheLoginGate() {
         mfaStarted("totp", "totp");
