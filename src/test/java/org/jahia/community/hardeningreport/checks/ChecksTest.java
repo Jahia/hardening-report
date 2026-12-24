@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +32,15 @@ class ChecksTest {
     private static final String PROXY_OVERWRITES_THE_HEADER = "use it only behind a reverse proxy that overwrites the header";
 
     private final FakeFacts facts = new FakeFacts();
+
+    /** Each reader of the health check sees the message and the fix, so they hold no entry of an address list. */
+    private static void assertShowsNoEntryOf(String addressList, CheckResult result) {
+        String shown = result.getMessage() + " " + result.getRemediation();
+        List<String> entries = Arrays.stream(addressList.split("[,\\s]+")).filter(entry -> !entry.isEmpty())
+                .collect(Collectors.toList());
+
+        assertThat(entries).isNotEmpty().allSatisfy(entry -> assertThat(shown).doesNotContain(entry));
+    }
 
     @Test
     void everyCheckPassesOrIsLowOnTheSecureDefaults() {
@@ -131,14 +141,18 @@ class ChecksTest {
         CheckResult result = new CorsOriginsCheck().evaluate(facts);
 
         assertThat(result.getStatus()).isEqualTo(Status.FAIL);
-        assertThat(result.getMessage()).contains(API_SECURITY);
+        assertThat(result.getMessage()).contains(API_SECURITY).doesNotContain("example.com");
+        assertThat(result.getRemediation()).doesNotContain("example.com");
     }
 
     @Test
     void corsPassesOnNamedOrigins() {
         facts.config(API_SECURITY, "cors.allowed.origins", "localhost,https://*.example.com");
 
-        assertThat(new CorsOriginsCheck().evaluate(facts).getStatus()).isEqualTo(Status.PASS);
+        CheckResult result = new CorsOriginsCheck().evaluate(facts);
+
+        assertThat(result.getStatus()).isEqualTo(Status.PASS);
+        assertThat(result.getMessage()).doesNotContain("example.com", "localhost");
     }
 
     @Test
@@ -448,6 +462,7 @@ class ChecksTest {
 
         assertThat(result.getStatus()).isEqualTo(Status.PASS);
         assertThat(result.getMessage()).contains("rootLogin.allowedIps");
+        assertShowsNoEntryOf("10.0.0.0/8", result);
     }
 
     @ParameterizedTest
@@ -461,6 +476,7 @@ class ChecksTest {
         assertThat(result.getStatus()).isEqualTo(Status.WARN);
         assertThat(result.getMessage()).contains("rootLogin.allowedIps", "every address");
         assertThat(result.getRemediation()).contains("rootLogin.allowedIps");
+        assertShowsNoEntryOf(allowedIps, result);
     }
 
     @Test
@@ -483,6 +499,7 @@ class ChecksTest {
         assertThat(result.getMessage()).contains(ALLOWED_IPS, "very large range of addresses", "/8", "/16")
                 .doesNotContain("every address");
         assertThat(result.getRemediation()).contains(ALLOWED_IPS);
+        assertShowsNoEntryOf(allowedIps, result);
     }
 
     @ParameterizedTest
@@ -505,6 +522,7 @@ class ChecksTest {
         assertThat(result.getStatus()).isEqualTo(Status.WARN);
         assertThat(result.getMessage()).contains(CLIENT_IP_HEADER, ALLOWED_IPS).doesNotContain("X-Real-IP");
         assertThat(result.getRemediation()).contains(CLIENT_IP_HEADER, PROXY_OVERWRITES_THE_HEADER);
+        assertShowsNoEntryOf("10.0.0.0/8", result);
     }
 
     @ParameterizedTest
@@ -519,6 +537,7 @@ class ChecksTest {
         assertThat(result.getStatus()).isEqualTo(Status.WARN);
         assertThat(result.getMessage()).contains(TRUST_CONTAINER, ALLOWED_IPS, "X-Forwarded-For");
         assertThat(result.getRemediation()).contains(TRUST_CONTAINER + "=false", PROXY_OVERWRITES_THE_HEADER);
+        assertShowsNoEntryOf("10.0.0.0/8", result);
     }
 
     @ParameterizedTest
@@ -635,6 +654,7 @@ class ChecksTest {
 
         assertThat(result.getStatus()).isEqualTo(Status.PASS);
         assertThat(result.getMessage()).contains("loginGate.ipWhitelist");
+        assertShowsNoEntryOf("10.0.0.0/8", result);
     }
 
     @ParameterizedTest
@@ -648,6 +668,7 @@ class ChecksTest {
         assertThat(result.getStatus()).isEqualTo(Status.WARN);
         assertThat(result.getMessage()).contains("loginGate.ipWhitelist", "every address");
         assertThat(result.getRemediation()).contains("loginGate.ipWhitelist");
+        assertShowsNoEntryOf(whitelist, result);
     }
 
     @ParameterizedTest
@@ -674,6 +695,7 @@ class ChecksTest {
         assertThat(result.getMessage()).contains("loginGate.ipWhitelist", "very large range of addresses", "/8", "/16")
                 .doesNotContain("every address");
         assertThat(result.getRemediation()).contains("loginGate.ipWhitelist");
+        assertShowsNoEntryOf(whitelist, result);
     }
 
     @ParameterizedTest
@@ -697,6 +719,7 @@ class ChecksTest {
         assertThat(result.getMessage()).contains("X-Forwarded-For", "loginGate.ipWhitelist");
         assertThat(result.getRemediation()).contains("loginGate.trustForwardedFor",
                 "use it only behind a reverse proxy that overwrites the X-Forwarded-For header");
+        assertShowsNoEntryOf("10.0.0.0/8", result);
     }
 
     @Test
