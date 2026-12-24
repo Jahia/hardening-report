@@ -30,7 +30,8 @@ recovery steps at the top of `cypress/fixtures/groovy/verifyRootChecks.groovy`.
 
 ## Requirements
 
-- Docker with Docker Compose, Node.js 22 and Yarn 4.
+- Docker with Docker Compose, Node.js 22 and Yarn 4. The harness calls the `docker-compose` command.
+- `jq` and `curl`, to run the specs from this machine.
 - A Jahia license. The start script reads it from the variable `JAHIA_LICENSE`, as base64 text, or
   from the file `/tmp/license.xml`.
 - The port 8080 is free. Docker publishes Jahia on `127.0.0.1` only, so another machine cannot
@@ -54,6 +55,7 @@ reports, then remove the containers:
 ```bash
 rm -r ./results       # skip this line when there is no ./results folder
 docker cp cypress:/home/jahians/results ./results
+source set-env.sh     # docker compose reads the image names from these variables
 docker compose down
 ```
 
@@ -73,12 +75,15 @@ Use this method to write or debug a spec. Jahia runs in Docker, and Cypress runs
 
 ```bash
 yarn install
-bash ci.startup.sh notests                 # starts Jahia only
 source set-env.sh                          # needed in each new terminal
+npx --yes --package @jahia/cypress@7.4.0 ci.startup notests   # starts Jahia only
 export JAHIA_URL=http://localhost:8080     # needed in each new terminal
 bash env.run.sh                            # provisions Jahia and runs the suite once
 yarn e2e:debug                             # opens the Cypress runner
 ```
+
+`ci.startup.sh` does not pass its arguments to the harness. To start Jahia only, call the harness
+directly, as above. Use the `@jahia/cypress` version that `package.json` names.
 
 `set-env.sh` does not set `JAHIA_URL`, because the test container reads the same file and needs
 the address `http://jahia:8080` that `docker-compose.yml` gives to it.

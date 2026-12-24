@@ -40,7 +40,7 @@ of the check, for example `HardeningOperatingMode`.
 | `CorsOrigins` | HIGH | The check fails when `cors.allowed.origins` of the API security filter allows every origin with `*`. |
 | `CsrfGuard` | HIGH | The check fails when `jahia-csrf-guard` is not started or is switched off. It warns when the protection against cross-site write requests is off. |
 | `GraphqlIntrospection` | MEDIUM | The check fails when GraphQL introspection needs no permission. |
-| `ContentSecurityPolicy` | MEDIUM | The check warns for each site that sends no enforced Content Security Policy. |
+| `ContentSecurityPolicy` | MEDIUM | The check warns when a site sends no enforced Content Security Policy, or when the module `content-security-policy` is not started. |
 | `ApiTokenExpiry` | MEDIUM | The check warns when an active personal API token has no expiry date. |
 | `SessionCookieHttpOnly` | MEDIUM | The check fails when the session cookie has no `HttpOnly` flag. |
 | `SessionCookieSecure` | LOW | The check warns when the web application does not force the `Secure` flag of the session cookie. |
@@ -52,19 +52,23 @@ of the check, for example `HardeningOperatingMode`.
 
 Some notes on the checks:
 
-- `ContentSecurityPolicy` reads the policy of each site in the live workspace. It does not read
-  the policy of a single page, which overrides the policy of its site.
+- `ContentSecurityPolicy` reads the policy of each site in the live workspace, except the system
+  site. It does not read the policy of a single page, which overrides the policy of its site. The
+  message names 10 sites at most, and counts the others.
 - `CsrfGuard` reads each switch as CSRF Guard does. A switch is on only when its key is absent or
   its value is `true`. A value such as `off`, `no` or `0` switches the protection off, and the
   check reports it. An empty value switches the two settings of `jahia-csrf-guard` off. The OWASP
   library reads an empty `org.owasp.csrfguard.Enabled` as on.
 - `ApiTokenExpiry` searches only the active tokens that have no expiry date, and reads 1000 of
-  them at most. When more exist, the message gives the count as a lower bound.
+  them at most. When more exist, the message gives the count as a lower bound. When the check finds
+  no such token but did not read every token, it warns. It passes when the module
+  `personal-api-tokens` is not started.
 - `ClusterOnlyModules` covers two modules that start only when cluster mode is on. When cluster
   mode is off, the message states it. The severity is LOW, because a standalone server with these
   modules installed is a known case.
 - `GraphqlIntrospection` reports "Not checked" on a version of `graphql-dxm-provider` that has no
   introspection setting.
+- `KarafSshConsole` reports "Not checked" when the configuration of the console gives no `sshHost`.
 
 ### The root account
 
@@ -101,8 +105,10 @@ with a password only. Both checks therefore warn when these modules are not inst
   a listed address. Use this setting only behind a reverse proxy that overwrites the header.
 - `RootSecondFactor` also passes when `jahia-sudo` refuses the direct login of `root` from every
   address. The root account then needs no second factor.
-- Both checks report "Not checked" on a version of these modules that does not give the state.
-  The checks were tested with `jahia-sudo` 1.0.0 and `mfa-factors-extensions` 0.5.0.
+- `RootDirectLogin` reports "Not checked" on a version of `jahia-sudo` that does not give the
+  state. `RootSecondFactor` reports "Not checked" on a version of the MFA modules that does not
+  give the factors of `root`.
+- The checks were tested with `jahia-sudo` 1.0.0 and `mfa-factors-extensions` 0.5.0.
 
 `RootSecondFactor` asks the MFA modules for the factors of `root`. After an upgrade from the MFA
 modules 0.4, the MFA modules can then copy the state of `root` to their own record tree. They do
@@ -143,8 +149,8 @@ The message of a probe that is not GREEN ends with the fix, after the word `Fix:
 
 An ERROR is not an UNKNOWN. A check that fails to run sees nothing, so its probe is YELLOW until a
 person reads the Jahia log. When `maxHealth` is `GREEN`, this probe stays GREEN like the others.
-When the module cannot build the report at all, each probe is YELLOW and its message starts with
-"Not checked". A hardening probe never makes the health check fail because of an error in a check.
+When the module cannot build the report at all, the message of each probe starts with
+"Not checked". Each probe is then YELLOW, or GREEN when `maxHealth` is `GREEN`. A hardening probe never makes the health check fail because of an error in a check.
 
 **A failed check is YELLOW by default, not RED.** A RED probe makes `/modules/healthcheck` answer
 an error status, 503 by default. A load balancer that reads this status can then take every node
@@ -159,8 +165,8 @@ also reuses a report that is less than one second old in every case, even when `
 The probes of one health check therefore normally read the same report.
 
 The messages of the probes describe the configuration of the server. They hold site keys, the
-host and the port of the SSH console, and the started risky modules. They also give the count of
-tokens without expiry date.
+host and the port of the SSH console, and the started risky modules. The messages also name the
+installed cluster modules that are not started, and give the count of tokens without expiry date.
 
 The `RootSecondFactor` messages say whether `root` has a second factor. They name the enforced
 factor types, and which of them `root` set up. The messages of the two checks of the root account
@@ -174,7 +180,7 @@ Jahia.
 
 ## The GraphQL report
 
-The field `admin.jahia.hardeningReport` gives every check with its true status. The `maxHealth`
+The field `admin.jahia.hardeningReport` gives every enabled check with its true status. The `maxHealth`
 setting does not change this report. The field requires the same permission as the other fields
 under `admin.jahia`, and a guest gets "Permission denied".
 
@@ -222,7 +228,8 @@ changes that you make in it.
 | `riskyModules` | `extended-groovy-console,osgi-configurations-manager` | The modules that the `RiskyModules` check looks for, as symbolic names. |
 | `disabledChecks` | empty | The checks to leave out, as check ids. A disabled check has no probe. |
 
-The Jahia log reports a wrong value once, when the settings change:
+The Jahia log reports a wrong value once each time the module reads the settings: at its start and
+after each change.
 
 - An invalid `cacheTtl` or `maxHealth` takes its default, and the log names the setting.
 - An id of `disabledChecks` that is not a check id disables nothing, and the log names the id. A
@@ -253,13 +260,22 @@ The module leaves these items out on purpose:
 
 ## Build
 
-Build with a JDK 11:
+Build the module and run the unit tests with a JDK 11:
 
 ```bash
-JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64 mvn clean package
+JAVA_HOME=<a JDK 11> mvn clean package
 ```
 
-The build runs the unit tests and writes `target/hardening-report-<version>.jar`.
+The build writes `target/hardening-report-<version>.jar`.
+
+A SonarQube analysis needs a JDK 17 or later, because the scanner of the parent POM refuses Java 11.
+The module still compiles to Java 11 bytecode:
+
+```bash
+JAVA_HOME=<a JDK 17> mvn clean install sonar:sonar
+```
+
+[AGENTS.md](AGENTS.md) gives the layout of the code and the rules that a change must keep.
 
 ## End-to-end tests
 
@@ -272,6 +288,8 @@ covers these subjects:
 - the two checks of the root account, against `jahia-sudo` 1.0.0 and the MFA modules 0.5.0,
 - the `ApiTokenExpiry` check, with a real token of the module `personal-api-tokens`.
 
+Build the module first, then run the suite:
+
 ```bash
 cd tests
 bash ci.build.sh
@@ -280,6 +298,10 @@ bash ci.startup.sh
 
 The suite needs Docker and a Jahia license. [tests/README.md](tests/README.md) gives the
 requirements, the specs and the other ways to run them.
+
+## Security
+
+[SECURITY.md](SECURITY.md) says where to find the information to report a vulnerability.
 
 ## License
 
