@@ -48,6 +48,8 @@ const REPORT_QUERY = 'graphql/query/hardeningReport.graphql';
 
 // The "then" of Cypress types a returned object as a jQuery set, so each helper below states the
 // type of what it yields.
+// A "then" callback that returns undefined yields the earlier subject, here the whole answer of
+// the query. So a helper that yields a value returns null, never undefined, when it has no value.
 
 /**
  * Reads the report as the current Apollo user. The command fails when the answer holds no report,
@@ -68,8 +70,9 @@ export const findCheck = (report: HardeningReport, id: string): HardeningCheck =
 };
 
 /**
- * Computes the report again until it matches. Jahia applies a new setting a moment after the
- * change, so one reading can still show the earlier state.
+ * Asks for a new report until it matches. Jahia applies a new setting a moment after the change,
+ * and the module reuses a report that is less than one second old, so one reading can still show
+ * the earlier state.
  */
 export const waitForReport = (matches: (report: HardeningReport) => boolean, what: string): Cypress.Chainable<HardeningReport> => {
     let last: HardeningReport;
@@ -90,15 +93,15 @@ export const statusOf = (report: HardeningReport, id: string): string | undefine
     return check ? check.status : undefined;
 };
 
-/** Reads one value of an OSGi configuration, undefined when the configuration has no such key. */
-export const readConfigurationValue = (pid: string, key: string): Cypress.Chainable<string | undefined> =>
+/** Reads one value of an OSGi configuration, null when the configuration has no such key. */
+export const readConfigurationValue = (pid: string, key: string): Cypress.Chainable<string | null> =>
     cy.apollo({queryFile: 'graphql/query/configuration.graphql', variables: {pid}}).then(result => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const properties = (result as any)?.data?.admin?.jahia?.configuration?.flatProperties;
         expect(properties, `the properties of the configuration ${pid}`).to.be.an('array');
         const found = (properties as {key: string; value: string}[]).filter(p => p.key === key)[0];
-        return found ? found.value : undefined;
-    });
+        return found ? found.value : null;
+    }) as unknown as Cypress.Chainable<string | null>;
 
 export const setConfigurationValue = (pid: string, name: string, value: string): Cypress.Chainable =>
     cy

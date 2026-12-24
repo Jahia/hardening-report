@@ -1,0 +1,11 @@
+query ($userId: String!, $tokenName: String!) {
+    admin {
+        personalApiTokens {
+            tokenByUserAndName(userId: $userId, tokenName: $tokenName) {
+                key
+                state
+                expireAt
+            }
+        }
+    }
+}

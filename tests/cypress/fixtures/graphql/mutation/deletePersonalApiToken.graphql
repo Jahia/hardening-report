@@ -1,0 +1,7 @@
+mutation ($key: String!) {
+    admin {
+        personalApiTokens {
+            deleteToken(key: $key)
+        }
+    }
+}

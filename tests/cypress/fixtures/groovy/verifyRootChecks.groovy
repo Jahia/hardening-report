@@ -3,6 +3,11 @@
 // seconds, reads the two checks, and puts the settings back. Run it on a test Jahia only: while
 // it runs, the direct login of root is refused, then a login with a password only is refused.
 // It throws when a reading is wrong, and each reading is logged on its own line with the prefix HRD|.
+//
+// Recovery: when the Jahia stops between a change and its restore, a setting stays and root is refused.
+// Throw the test container away, or edit two files in karaf/etc of the Jahia, then start the Jahia:
+// - in the .cfg file of the PID org.jahia.community.sudo, remove the line "rootLogin = deny";
+// - in the .cfg file of the PID org.jahia.modules.mfa.extensions, remove the line "enforcedFactors".
 import org.jahia.osgi.BundleUtils
 import org.slf4j.LoggerFactory
 
