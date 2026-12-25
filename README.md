@@ -130,6 +130,18 @@ of these checks states the limit, so that the probe gives no false alarm.
 - **`ContentSecurityPolicy`**: a reverse proxy can add the policy header to the responses.
 - **`KarafSshConsole`**: a firewall or a container network can block the port of the console.
 
+### The stored value and the live value of a setting
+
+A check that reads an OSGi configuration reads the stored value of a setting. The check does not
+read the live value, which is the value that the module that owns the setting uses. The two values
+can differ, because a module can keep an earlier value after you remove a setting from its
+configuration.
+
+- To change a security setting, write the new value in the configuration. Do not only remove the
+  line of the setting.
+- After you remove a security setting, restart the module that owns the setting, or restart Jahia.
+  Then read the report again.
+
 ### A stock Jahia 8.2.3.12
 
 On a new Jahia 8.2.3.12 in production mode, ten checks pass and four checks warn:
