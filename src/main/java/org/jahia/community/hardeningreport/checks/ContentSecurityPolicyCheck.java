@@ -9,24 +9,14 @@ import org.jahia.community.hardeningreport.model.Severity;
 import java.util.List;
 import java.util.stream.Collectors;
 
-public final class ContentSecurityPolicyCheck implements HardeningCheck {
+public final class ContentSecurityPolicyCheck extends AbstractHardeningCheck {
     private static final String MODULE = "content-security-policy";
     private static final int MAX_LISTED_SITES = 10;
     private static final String PROXY_NOTE = " Jahia does not see a policy that a reverse proxy adds.";
 
-    @Override
-    public String id() {
-        return "ContentSecurityPolicy";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.MEDIUM;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that each site sends a Content Security Policy that the browser enforces";
+    public ContentSecurityPolicyCheck() {
+        super("ContentSecurityPolicy", Severity.MEDIUM,
+                "Checks that each site sends a Content Security Policy that the browser enforces");
     }
 
     @Override

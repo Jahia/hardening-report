@@ -10,7 +10,8 @@ import org.osgi.service.metatype.annotations.Option;
 public @interface HardeningReportConfig {
 
     @AttributeDefinition(name = "Cache duration (seconds)",
-            description = "How long the probes and the GraphQL report reuse a report before the checks run again.",
+            description = "How long the probes and the GraphQL report reuse a report before the checks run again. "
+                    + "A report is reused for one second at least, also when the value is 0.",
             min = "0")
     long cacheTtl() default ReportSettings.DEFAULT_CACHE_TTL_SECONDS;
 
@@ -29,6 +30,7 @@ public @interface HardeningReportConfig {
 
     @AttributeDefinition(name = "Disabled checks",
             description = "The checks to leave out, as a comma-separated list of check ids, such as "
-                    + "KarafSshConsole. A disabled check has no probe.", required = false)
+                    + "KarafSshConsole. A disabled check has no probe. An id that is not a check id disables nothing, "
+                    + "and the Jahia log names it.", required = false)
     String disabledChecks() default "";
 }

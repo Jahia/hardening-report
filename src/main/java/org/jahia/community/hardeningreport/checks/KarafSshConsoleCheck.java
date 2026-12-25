@@ -8,23 +8,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-public final class KarafSshConsoleCheck implements HardeningCheck {
+public final class KarafSshConsoleCheck extends AbstractHardeningCheck {
     private static final String PID = "org.apache.karaf.shell";
     private static final Set<String> LOOPBACK = Set.of("127.0.0.1", "localhost", "::1");
 
-    @Override
-    public String id() {
-        return "KarafSshConsole";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.LOW;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the Karaf SSH console listens on the loopback interface only";
+    public KarafSshConsoleCheck() {
+        super("KarafSshConsole", Severity.LOW,
+                "Checks that the Karaf SSH console listens on the loopback interface only");
     }
 
     @Override

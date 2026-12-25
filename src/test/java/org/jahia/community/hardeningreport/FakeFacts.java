@@ -22,10 +22,14 @@ public class FakeFacts implements JahiaFacts {
     public boolean httpOnly = true;
     public boolean secureForced = false;
     public final List<SiteCsp> sites = new ArrayList<>();
-    public TokenStats tokens = new TokenStats(0, 0, false);
+    public TokenStats tokens = new TokenStats(0, false);
     public Optional<Boolean> rootLoginDenied = Optional.empty();
     public Optional<List<String>> rootFactors = Optional.empty();
     public boolean failing = false;
+    /** The cause of the exception that an unreadable configuration throws. */
+    public Throwable failureCause;
+    /** Thrown by the introspection reading, as a class of another module that changed would do. */
+    public Error introspectionFailure;
 
     public FakeFacts() {
         bundles.put("jahia-csrf-guard", BundleState.STARTED);
@@ -51,7 +55,7 @@ public class FakeFacts implements JahiaFacts {
     @Override
     public Optional<Map<String, String>> configuration(String pid) {
         if (failing) {
-            throw new FactsException("unreadable", null);
+            throw new FactsException("unreadable", failureCause);
         }
         return Optional.ofNullable(configurations.get(pid));
     }
@@ -63,6 +67,9 @@ public class FakeFacts implements JahiaFacts {
 
     @Override
     public Optional<Boolean> introspectionCheckEnabled() {
+        if (introspectionFailure != null) {
+            throw introspectionFailure;
+        }
         return introspectionCheck;
     }
 

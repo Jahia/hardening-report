@@ -1,5 +1,5 @@
 import {createUser, deleteUser, grantRoles} from '@jahia/cypress';
-import {CHECK_IDS, findCheck, readReport} from '../support/hardening';
+import {CHECK_IDS, findCheck, readReport, waitForReport} from '../support/hardening';
 
 describe('Hardening report in GraphQL', () => {
     const siteKey = 'digitall';
@@ -28,15 +28,23 @@ describe('Hardening report in GraphQL', () => {
             report.checks.forEach(check => {
                 expect(check.probe).to.eq('Hardening' + check.id);
                 expect(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).to.include(check.severity);
-                expect(['PASS', 'UNKNOWN', 'WARN', 'FAIL']).to.include(check.status);
+                expect(['PASS', 'UNKNOWN', 'ERROR', 'WARN', 'FAIL']).to.include(check.status);
                 expect(check.description, `the description of ${check.id}`).to.not.be.empty;
                 expect(check.message, `the message of ${check.id}`).to.not.be.empty;
-                if (check.status === 'WARN' || check.status === 'FAIL') {
+                // A check that failed to run (ERROR) says where to find the cause.
+                if (['WARN', 'FAIL', 'ERROR'].includes(check.status)) {
                     expect(check.remediation, `the fix of ${check.id}`).to.not.be.empty;
                 } else {
                     expect(check.remediation, `the fix of ${check.id}`).to.be.empty;
                 }
             });
+        });
+    });
+
+    it('runs each check on the test Jahia: no check has the status ERROR', () => {
+        readReport().then(report => {
+            const failedToRun = report.checks.filter(check => check.status === 'ERROR').map(check => `${check.id}: ${check.message}`);
+            expect(failedToRun, 'the checks that failed to run').to.deep.equal([]);
         });
     });
 
@@ -62,9 +70,8 @@ describe('Hardening report in GraphQL', () => {
             readReport().then(second => {
                 expect(second.checkedAt).to.eq(first.checkedAt);
             });
-            readReport(true).then(third => {
-                expect(Date.parse(third.checkedAt)).to.be.greaterThan(Date.parse(first.checkedAt));
-            });
+            // The module reuses a report that is less than one second old, even when a refresh is asked.
+            waitForReport(report => Date.parse(report.checkedAt) > Date.parse(first.checkedAt), 'a report newer than the first one');
         });
     });
 

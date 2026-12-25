@@ -1,14 +1,18 @@
+# The project name of this suite. Without it, Docker Compose names the project "tests" after the
+# folder, as for each other Jahia module, and a start then replaces the containers of another
+# suite that runs. With it, such a start fails on the name of a container, and the other suite
+# goes on. The -p option and the COMPOSE_PROJECT_NAME variable still replace this name.
+name: hardening-report
 services:
     jahia:
         image: '${JAHIA_IMAGE}'
         container_name: jahia
+        # Jahia answers on this machine only: the test Jahia has a known root password.
         ports:
-            - '8080:8080'
-            - '8000:8000'
+            - '127.0.0.1:8080:8080'
         environment:
             SUPER_USER_PASSWORD: '${SUPER_USER_PASSWORD}'
             JAHIA_LICENSE: '${JAHIA_LICENSE}'
-            JPDA: 'true'
             # The image runs in development mode by default. The suite expects production mode,
             # where the OperatingMode check passes.
             OPERATING_MODE: 'production'

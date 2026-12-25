@@ -2,7 +2,7 @@ package org.jahia.community.hardeningreport.model;
 
 import java.util.Objects;
 
-/** The immutable result of one check: its status, what the check saw, and the fix when there is one. */
+/** The immutable result of one check: its status, what the check saw, and what to do when there is something to do. */
 public final class CheckResult {
     private final Status status;
     private final String message;
@@ -26,6 +26,12 @@ public final class CheckResult {
         return new CheckResult(Status.FAIL, message, remediation);
     }
 
+    /** For a check that failed to run. The remediation says where to find the cause. */
+    public static CheckResult error(String message, String remediation) {
+        return new CheckResult(Status.ERROR, message, remediation);
+    }
+
+    /** For a check that this Jahia cannot answer. */
     public static CheckResult unknown(String message) {
         return new CheckResult(Status.UNKNOWN, message, "");
     }
@@ -38,7 +44,7 @@ public final class CheckResult {
         return message;
     }
 
-    /** @return the fix, empty when the check passed or could not run */
+    /** @return what to do, empty when the check passed or when this Jahia cannot tell */
     public String getRemediation() {
         return remediation;
     }

@@ -15,7 +15,7 @@ describe('Settings of the hardening report', () => {
     const corsKey = 'cors.allowed.origins';
     const defaultRiskyModules = 'extended-groovy-console,osgi-configurations-manager';
     const corsProbe = 'HardeningCorsOrigins';
-    let corsOrigins: string | undefined;
+    let corsOrigins: string | null = null;
 
     before(() => {
         cy.apolloClient();
@@ -35,7 +35,7 @@ describe('Settings of the hardening report', () => {
         setConfigurationValue(MODULE_PID, 'disabledChecks', '');
         setConfigurationValue(MODULE_PID, 'riskyModules', defaultRiskyModules);
         setConfigurationValue(MODULE_PID, 'maxHealth', 'YELLOW');
-        if (corsOrigins !== undefined) {
+        if (corsOrigins !== null) {
             setConfigurationValue(apiSecurityPid, corsKey, corsOrigins);
         }
 

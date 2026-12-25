@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 
 /** Reads values of OSGi configurations. */
 final class Configs {
+    private static final String TRUE = "true";
 
     private Configs() {
     }
@@ -18,7 +19,27 @@ final class Configs {
     }
 
     static boolean isTrue(Optional<Map<String, String>> config, String key) {
-        return "true".equalsIgnoreCase(value(config, key));
+        return TRUE.equalsIgnoreCase(value(config, key));
+    }
+
+    /**
+     * For a switch that is on only when its value is {@code true}, and on when the key is absent. Any other value
+     * switches it off: {@code off}, {@code 0}, an empty value, or {@code true} with a space. The value is not
+     * trimmed, because the module that owns such a switch does not trim it.
+     *
+     * @return true when the key is present with a value other than true, whatever its case
+     */
+    static boolean isPresentAndNotTrue(Optional<Map<String, String>> config, String key) {
+        return config.map(c -> c.get(key)).filter(raw -> !TRUE.equalsIgnoreCase(raw)).isPresent();
+    }
+
+    /**
+     * As {@link #isPresentAndNotTrue}, for a switch whose owner takes its default, on, for a blank value.
+     *
+     * @return true when the key is present with a value that is not blank and not true, whatever its case
+     */
+    static boolean isSetAndNotTrue(Optional<Map<String, String>> config, String key) {
+        return config.map(c -> c.get(key)).filter(raw -> !raw.isBlank() && !TRUE.equalsIgnoreCase(raw)).isPresent();
     }
 
     /** @return the trimmed value, or an empty string when the configuration or the key is absent */

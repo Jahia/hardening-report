@@ -1,7 +1,6 @@
 package org.jahia.community.hardeningreport.facts;
 
 import org.jahia.bin.listeners.JahiaContextLoaderListener;
-import org.jahia.services.content.JCRNodeWrapper;
 import org.jahia.services.content.JCRSessionWrapper;
 import org.jahia.services.content.JCRTemplate;
 import org.jahia.services.content.decorator.JCRSiteNode;
@@ -18,10 +17,13 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
+import javax.jcr.Node;
 import javax.jcr.NodeIterator;
 import javax.jcr.RepositoryException;
 import javax.jcr.query.Query;
+import javax.jcr.query.QueryManager;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -32,8 +34,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Reads the facts from the running Jahia. Every method only reads: no method writes a configuration, a node or
- * a file.
+ * Reads the facts from the running Jahia. No method writes a configuration, a node or a file itself. The call to
+ * the MFA modules in {@link #rootSecondFactors()} is the one call after which another module can write.
  */
 @Component(service = JahiaFacts.class, immediate = true)
 public class OsgiJahiaFacts implements JahiaFacts {
@@ -47,6 +49,14 @@ public class OsgiJahiaFacts implements JahiaFacts {
     private static final String CSP_MODULE = "content-security-policy";
     private static final String SYSTEM_SITE = "systemsite";
     private static final String LIVE_WORKSPACE = "live";
+    private static final String TOKEN_ACTIVE = "active";
+    private static final String TOKEN_EXPIRY = "expirationDate";
+    /**
+     * The active tokens that have no expiry date. personal-api-tokens writes the active flag on each token: a
+     * token without the flag is selected too, which is the safe reading.
+     */
+    static final String TOKEN_QUERY = "SELECT * FROM [patnt:token] AS token WHERE token.[" + TOKEN_EXPIRY
+            + "] IS NULL AND (token.[" + TOKEN_ACTIVE + "] IS NULL OR token.[" + TOKEN_ACTIVE + "] = true)";
     /** The token count stops here, so a server with many tokens keeps a fast check. */
     static final int MAX_TOKENS = 1000;
 
@@ -175,11 +185,21 @@ public class OsgiJahiaFacts implements JahiaFacts {
             return Optional.of(call.on(service));
         } catch (NoSuchMethodException e) {
             return Optional.empty();
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof VirtualMachineError) {
+                // A fatal error of the JVM in the called module, such as an OutOfMemoryError, is not a failed check.
+                throw (VirtualMachineError) e.getCause();
+            }
+            throw unreadable(what, e);
         } catch (ReflectiveOperationException | RuntimeException e) {
-            throw new FactsException("Cannot read " + what, e);
+            throw unreadable(what, e);
         } finally {
             bundleContext.ungetService(reference);
         }
+    }
+
+    private static FactsException unreadable(String what, Exception cause) {
+        return new FactsException("Cannot read " + what, cause);
     }
 
     @FunctionalInterface
@@ -234,26 +254,37 @@ public class OsgiJahiaFacts implements JahiaFacts {
     }
 
     private static TokenStats countTokens(JCRSessionWrapper session) throws RepositoryException {
-        Query query = session.getWorkspace().getQueryManager().createQuery("SELECT * FROM [patnt:token]", Query.JCR_SQL2);
+        return countTokens(session.getWorkspace().getQueryManager());
+    }
+
+    /**
+     * The query selects the tokens that matter, so that its limit applies to them and not to every token: an
+     * empty result then means that no such token exists. Each node is still read again, so a repository that does
+     * not apply a part of the query cannot give a wrong pass.
+     */
+    static TokenStats countTokens(QueryManager queryManager) throws RepositoryException {
+        Query query = queryManager.createQuery(TOKEN_QUERY, Query.JCR_SQL2);
         query.setLimit(MAX_TOKENS + 1L);
-        int active = 0;
-        int withoutExpiry = 0;
-        boolean truncated = false;
         NodeIterator nodes = query.execute().getNodes();
+        int read = 0;
+        int withoutExpiry = 0;
         while (nodes.hasNext()) {
-            JCRNodeWrapper token = (JCRNodeWrapper) nodes.nextNode();
-            if (token.hasProperty("active") && !token.getProperty("active").getBoolean()) {
-                continue;
+            if (read == MAX_TOKENS) {
+                return new TokenStats(withoutExpiry, true);
             }
-            if (active == MAX_TOKENS) {
-                truncated = true;
-                break;
-            }
-            active++;
-            if (!token.hasProperty("expirationDate")) {
+            read++;
+            if (isActiveWithoutExpiry(nodes.nextNode())) {
                 withoutExpiry++;
             }
         }
-        return new TokenStats(active, withoutExpiry, truncated);
+        return new TokenStats(withoutExpiry, false);
+    }
+
+    /** A token without the active flag counts as active, which is the safe reading. */
+    private static boolean isActiveWithoutExpiry(Node token) throws RepositoryException {
+        if (token.hasProperty(TOKEN_ACTIVE) && !token.getProperty(TOKEN_ACTIVE).getBoolean()) {
+            return false;
+        }
+        return !token.hasProperty(TOKEN_EXPIRY);
     }
 }

@@ -1,0 +1,7 @@
+mutation ($name: String!, $state: TokenState) {
+    admin {
+        personalApiTokens {
+            createToken(name: $name, state: $state)
+        }
+    }
+}

@@ -4,23 +4,13 @@ import org.jahia.community.hardeningreport.facts.JahiaFacts;
 import org.jahia.community.hardeningreport.model.CheckResult;
 import org.jahia.community.hardeningreport.model.Severity;
 
-public final class CorsOriginsCheck implements HardeningCheck {
+public final class CorsOriginsCheck extends AbstractHardeningCheck {
     static final String API_SECURITY_PID = "org.jahia.bundles.api.security";
     private static final String WILDCARD = "*";
 
-    @Override
-    public String id() {
-        return "CorsOrigins";
-    }
-
-    @Override
-    public Severity severity() {
-        return Severity.HIGH;
-    }
-
-    @Override
-    public String description() {
-        return "Checks that the CORS setting of the API does not allow every origin";
+    public CorsOriginsCheck() {
+        super("CorsOrigins", Severity.HIGH,
+                "Checks that the CORS setting of the API does not allow every origin");
     }
 
     @Override
