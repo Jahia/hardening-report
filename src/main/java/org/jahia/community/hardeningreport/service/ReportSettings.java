@@ -60,7 +60,7 @@ public final class ReportSettings {
     }
 
     /** @return the ids that name no check, sorted. An id has the exact case of the check. */
-    static List<String> unknownCheckIds(Collection<String> ids) {
+    public static List<String> unknownCheckIds(Collection<String> ids) {
         List<String> known = Checks.ids();
         return ids.stream().filter(id -> !known.contains(id)).sorted().collect(Collectors.toList());
     }
@@ -150,6 +150,12 @@ public final class ReportSettings {
     /** @return the worst check status that a probe shows: PASS for GREEN, WARN for YELLOW, FAIL for RED */
     public Status getMaxHealth() {
         return maxHealth;
+    }
+
+    /** @return the value of the setting that gives {@link #getMaxHealth()}: GREEN, YELLOW or RED */
+    public String getMaxHealthName() {
+        return HEALTH_CAPS.entrySet().stream().filter(cap -> cap.getValue() == maxHealth).map(Map.Entry::getKey)
+                .findFirst().orElse(DEFAULT_MAX_HEALTH);
     }
 
     public List<String> getRiskyModules() {

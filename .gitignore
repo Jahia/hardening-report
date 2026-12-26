@@ -5,3 +5,15 @@ target
 /.project
 /.settings
 /.lab
+
+# The front-end build: Node and Yarn of the Maven build, the dependencies, the bundle and the coverage report
+/node
+/node_modules
+/coverage
+/src/main/resources/javascript/apps
+yarn-error.log
+# Temporary files of Vite and of module federation
+.__*
+# Yarn 4: only the release file is in git
+/.yarn/*
+!/.yarn/releases

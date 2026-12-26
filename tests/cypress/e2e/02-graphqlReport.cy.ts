@@ -1,5 +1,5 @@
 import {createUser, deleteUser, grantRoles} from '@jahia/cypress';
-import {CHECK_IDS, findCheck, readReport, waitForReport} from '../support/hardening';
+import {CHECK_IDS, findCheck, readReport, readSettings, waitForReport} from '../support/hardening';
 
 describe('Hardening report in GraphQL', () => {
     const siteKey = 'digitall';
@@ -73,6 +73,42 @@ describe('Hardening report in GraphQL', () => {
             // The module reuses a report that is less than one second old, even when a refresh is asked.
             waitForReport(report => Date.parse(report.checkedAt) > Date.parse(first.checkedAt), 'a report newer than the first one');
         });
+    });
+
+    it('gives the settings that the module applies, and every check of the module', () => {
+        readSettings().then(settings => {
+            expect(settings.cacheTtl).to.eq(300);
+            expect(settings.maxHealth).to.eq('YELLOW');
+            expect(settings.riskyModules).to.deep.equal(['extended-groovy-console', 'osgi-configurations-manager']);
+            expect(settings.disabledChecks).to.deep.equal([]);
+            expect(settings.unknownCheckIds).to.deep.equal([]);
+            expect(settings.checks.map(check => check.id).sort()).to.deep.equal(CHECK_IDS);
+            settings.checks.forEach(check => {
+                expect(check.enabled, `the state of ${check.id}`).to.eq(true);
+                expect(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).to.include(check.severity);
+                expect(check.description, `the description of ${check.id}`).to.not.be.empty;
+            });
+        });
+    });
+
+    it('does not run the checks for a reading of the settings', () => {
+        readReport(true).then(first => {
+            readSettings();
+            readSettings();
+            readReport().then(second => {
+                expect(second.checkedAt).to.eq(first.checkedAt);
+            });
+        });
+    });
+
+    it('refuses the settings to an editor of a site', () => {
+        cy.apolloClient(editor)
+            .apollo({queryFile: 'graphql/query/hardeningSettings.graphql', errorPolicy: 'all'})
+            .should((result: {errors?: readonly unknown[]; data?: unknown}) => {
+                expect(result.errors, 'the errors of the answer').to.be.an('array').that.is.not.empty;
+                expect(JSON.stringify(result.errors)).to.contain('Permission denied');
+                expect(JSON.stringify(result.data || {})).to.not.contain('cacheTtl');
+            });
     });
 
     it('refuses the report to a guest', () => {

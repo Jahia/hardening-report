@@ -1,0 +1,116 @@
+{
+  "label": {
+    "menuEntry": "Rapport de durcissement",
+    "title": "Rapport de durcissement"
+  },
+  "tabs": {
+    "label": "Vues du rapport de durcissement",
+    "report": "Rapport",
+    "settings": "Paramètres"
+  },
+  "report": {
+    "intro": "Le rapport donne le résultat de chaque contrôle de la configuration de sécurité de Jahia. C'est le rapport du nœud Jahia qui répond.",
+    "loading": "Chargement du rapport.",
+    "loadError": "Le rapport n'a pas pu être lu. Vérifiez que le module est démarré et que votre compte a la permission d'administration. Lisez ensuite le rapport de nouveau.",
+    "retry": "Lire le rapport de nouveau",
+    "globalTitle": "Statut global",
+    "global": {
+      "PASS": "Tous les contrôles réussissent.",
+      "UNKNOWN": "Aucun contrôle n'a trouvé de problème, mais au moins un contrôle ne peut pas conclure sur ce Jahia.",
+      "ERROR": "Aucun contrôle n'a trouvé de problème, mais au moins un contrôle n'a pas pu s'exécuter.",
+      "WARN": "Au moins un contrôle avertit, et aucun contrôle n'échoue.",
+      "FAIL": "Au moins un contrôle échoue.",
+      "NONE": "Aucun contrôle ne s'exécute, parce que les paramètres excluent tous les contrôles."
+    },
+    "countsLabel": "Nombre de contrôles pour chaque statut",
+    "checkedAt": "Les contrôles ont été exécutés le :",
+    "leftOut": "Les paramètres excluent ces contrôles :",
+    "run": "Exécuter les contrôles maintenant",
+    "running": "Les contrôles s'exécutent.",
+    "updated": "Le rapport est à jour.",
+    "runError": "Les contrôles ne se sont pas exécutés. Jahia a refusé la requête ou n'a pas répondu. Essayez de nouveau. Si l'erreur persiste, lisez le journal de Jahia.",
+    "checksTitle": "Résultat de chaque contrôle",
+    "column": {
+      "check": "Contrôle",
+      "severity": "Gravité",
+      "status": "Statut",
+      "message": "Ce que le contrôle a vu",
+      "fix": "Correction"
+    },
+    "noFix": "Aucune action",
+    "legendTitle": "Signification des statuts",
+    "status": {
+      "PASS": "Le paramètre est correct.",
+      "UNKNOWN": "Ce Jahia ne peut pas conclure, par exemple parce qu'un module n'a pas ce paramètre dans cette version.",
+      "ERROR": "Le contrôle n'a pas pu s'exécuter. Son résultat est inconnu, et le journal de Jahia donne la cause.",
+      "WARN": "Le paramètre est faible, ou Jahia ne voit pas toute la configuration.",
+      "FAIL": "Le paramètre n'est pas sûr."
+    }
+  },
+  "settings": {
+    "formLabel": "Paramètres du rapport de durcissement",
+    "intro": "Ces paramètres règlent les contrôles que le module Hardening report exécute sur la configuration de sécurité de Jahia. Cet écran modifie uniquement les paramètres du module.",
+    "node": "L'écran affiche les paramètres que ce nœud Jahia applique.",
+    "loading": "Chargement des paramètres.",
+    "loadError": "Les paramètres n'ont pas pu être lus. Vérifiez que le module est démarré et que votre compte a la permission d'administration. Lisez ensuite les paramètres de nouveau.",
+    "retry": "Lire les paramètres de nouveau",
+    "save": "Enregistrer les paramètres",
+    "discard": "Annuler les modifications"
+  },
+  "cacheTtl": {
+    "title": "Cache du rapport",
+    "label": "Durée du cache, en secondes",
+    "hint": "Les sondes et le rapport GraphQL réutilisent un rapport pendant cette durée avant une nouvelle exécution des contrôles. Le module réutilise un rapport pendant 1 seconde au moins, même si la valeur est 0."
+  },
+  "maxHealth": {
+    "title": "État le plus élevé des sondes",
+    "hint": "Les sondes de Server Availability Manager ne signalent pas d'état plus grave que cette valeur. Le rapport GraphQL donne toujours le vrai statut de chaque contrôle.",
+    "GREEN": {
+      "label": "GREEN",
+      "description": "Chaque sonde reste GREEN : le health check ne montre aucun constat."
+    },
+    "YELLOW": {
+      "label": "YELLOW (valeur par défaut)",
+      "description": "Un contrôle en échec donne une sonde YELLOW. Le health check répond toujours un statut de succès."
+    },
+    "RED": {
+      "label": "RED",
+      "description": "Un contrôle en échec donne une sonde RED, et le health check répond un statut d'erreur."
+    },
+    "redWarning": "Attention : avec RED, un répartiteur de charge qui lit le health check peut retirer tous les nœuds pour un constat qu'un redémarrage ne corrige pas. Sélectionnez RED uniquement si aucun répartiteur de charge ne lit le statut du health check."
+  },
+  "riskyModules": {
+    "title": "Modules à risque",
+    "label": "Modules qu'un serveur de production ne doit pas exécuter",
+    "hint": "Écrivez un nom symbolique par ligne. Le contrôle RiskyModules avertit quand un de ces modules est démarré. Avec une liste vide, le contrôle ne trouve rien."
+  },
+  "checks": {
+    "title": "Contrôles",
+    "hint": "Décochez une case pour exclure un contrôle. Un contrôle exclu n'a pas de sonde et n'est pas dans le rapport.",
+    "summary": "Contrôles exécutés : {{enabled}} sur {{total}}.",
+    "disabledWarning": "Attention : un contrôle exclu ne peut pas signaler un risque. Contrôles exclus : {{count}}.",
+    "severity": "Gravité : {{severity}}.",
+    "unknownIds": "La configuration nomme des identifiants qui ne sont pas des identifiants de contrôle. Ils ne désactivent rien, et un enregistrement les supprime :"
+  },
+  "severity": {
+    "LOW": "faible",
+    "MEDIUM": "moyenne",
+    "HIGH": "élevée",
+    "CRITICAL": "critique"
+  },
+  "error": {
+    "prefix": "Erreur :",
+    "summary": "Les paramètres n'ont pas été enregistrés. Corrigez chaque champ qui affiche une erreur.",
+    "cacheTtl": "Écrivez un nombre entier de secondes de 0 à 2147483647.",
+    "maxHealth": "Sélectionnez GREEN, YELLOW ou RED.",
+    "riskyModules": "Un nom symbolique contient uniquement des lettres sans accent, des chiffres et les caractères . _ et -. Le nom commence par une lettre, un chiffre ou _, et contient 255 caractères au plus.",
+    "riskyModulesCount": "Écrivez 100 noms de modules au plus.",
+    "save": "Les paramètres n'ont pas été enregistrés. Jahia a refusé la modification ou n'a pas répondu. Essayez de nouveau. Si l'erreur persiste, lisez le journal de Jahia."
+  },
+  "status": {
+    "saving": "Enregistrement des paramètres.",
+    "saved": "Les paramètres sont enregistrés, et le module les applique.",
+    "pending": "Les paramètres sont enregistrés, mais ce nœud ne les applique pas encore. Lisez les paramètres de nouveau dans un instant.",
+    "reading": "Lecture des paramètres."
+  }
+}

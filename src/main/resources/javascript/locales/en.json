@@ -1,0 +1,116 @@
+{
+  "label": {
+    "menuEntry": "Hardening report",
+    "title": "Hardening report"
+  },
+  "tabs": {
+    "label": "Views of the hardening report",
+    "report": "Report",
+    "settings": "Settings"
+  },
+  "report": {
+    "intro": "The report gives the result of each check of the security configuration of Jahia. It is the report of the Jahia node that answers.",
+    "loading": "Loading the report.",
+    "loadError": "The report could not be read. Check that the module is started and that your account has the administration permission. Then read the report again.",
+    "retry": "Read the report again",
+    "globalTitle": "Global status",
+    "global": {
+      "PASS": "Every check passes.",
+      "UNKNOWN": "No check found a problem, but at least one check cannot tell on this Jahia.",
+      "ERROR": "No check found a problem, but at least one check failed to run.",
+      "WARN": "At least one check warns, and no check fails.",
+      "FAIL": "At least one check fails.",
+      "NONE": "No check runs, because the settings leave every check out."
+    },
+    "countsLabel": "Number of checks for each status",
+    "checkedAt": "The checks ran at:",
+    "leftOut": "The settings leave these checks out:",
+    "run": "Run the checks now",
+    "running": "The checks run.",
+    "updated": "The report is up to date.",
+    "runError": "The checks did not run. Jahia refused the request or did not answer. Try again. If the error stays, read the Jahia log.",
+    "checksTitle": "Result of each check",
+    "column": {
+      "check": "Check",
+      "severity": "Severity",
+      "status": "Status",
+      "message": "What the check saw",
+      "fix": "Fix"
+    },
+    "noFix": "No action",
+    "legendTitle": "Meaning of the statuses",
+    "status": {
+      "PASS": "The setting is correct.",
+      "UNKNOWN": "This Jahia cannot tell, for example because a module has no such setting in this version.",
+      "ERROR": "The check failed to run. Its result is not known, and the Jahia log gives the cause.",
+      "WARN": "The setting is weak, or Jahia cannot see the whole configuration.",
+      "FAIL": "The setting is unsafe."
+    }
+  },
+  "settings": {
+    "formLabel": "Settings of the hardening report",
+    "intro": "These settings control the checks that the Hardening report module runs on the security configuration of Jahia. This screen changes the settings of the module only.",
+    "node": "The screen shows the settings that this Jahia node applies.",
+    "loading": "Loading the settings.",
+    "loadError": "The settings could not be read. Check that the module is started and that your account has the administration permission. Then read the settings again.",
+    "retry": "Read the settings again",
+    "save": "Save the settings",
+    "discard": "Discard the changes"
+  },
+  "cacheTtl": {
+    "title": "Report cache",
+    "label": "Cache duration, in seconds",
+    "hint": "The probes and the GraphQL report reuse a report for this time before the checks run again. The module reuses a report for 1 second at least, also when the value is 0."
+  },
+  "maxHealth": {
+    "title": "Highest probe health",
+    "hint": "The probes of Server Availability Manager report no worse health than this value. The GraphQL report always gives the true status of each check.",
+    "GREEN": {
+      "label": "GREEN",
+      "description": "Every probe stays GREEN, so the health check shows no finding."
+    },
+    "YELLOW": {
+      "label": "YELLOW (default)",
+      "description": "A failed check gives a YELLOW probe. The health check still answers a success status."
+    },
+    "RED": {
+      "label": "RED",
+      "description": "A failed check gives a RED probe, and the health check answers an error status."
+    },
+    "redWarning": "Warning: with RED, a load balancer that reads the health check can take every node out for a finding that a restart does not fix. Select RED only when no load balancer reads the status of the health check."
+  },
+  "riskyModules": {
+    "title": "Risky modules",
+    "label": "Modules that a production server must not run",
+    "hint": "Write one symbolic name on each line. The RiskyModules check warns when one of these modules is started. With an empty list, the check finds nothing."
+  },
+  "checks": {
+    "title": "Checks",
+    "hint": "Clear a box to leave a check out. A check that is left out has no probe and is not in the report.",
+    "summary": "Checks that run: {{enabled}} of {{total}}.",
+    "disabledWarning": "Warning: a check that is left out cannot report a risk. Checks left out: {{count}}.",
+    "severity": "Severity: {{severity}}.",
+    "unknownIds": "The configuration names ids that are no check ids. They disable nothing, and a save removes them:"
+  },
+  "severity": {
+    "LOW": "low",
+    "MEDIUM": "medium",
+    "HIGH": "high",
+    "CRITICAL": "critical"
+  },
+  "error": {
+    "prefix": "Error:",
+    "summary": "The settings were not saved. Correct each field that shows an error.",
+    "cacheTtl": "Write a whole number of seconds from 0 to 2147483647.",
+    "maxHealth": "Select GREEN, YELLOW or RED.",
+    "riskyModules": "A symbolic name holds only letters without accents, digits and the characters . _ and -. The name starts with a letter, a digit or _, and holds 255 characters at most.",
+    "riskyModulesCount": "Write 100 module names at most.",
+    "save": "The settings were not saved. Jahia refused the change or did not answer. Try again. If the error stays, read the Jahia log."
+  },
+  "status": {
+    "saving": "Saving the settings.",
+    "saved": "The settings are saved, and the module applies them.",
+    "pending": "The settings are saved, but this node does not apply them yet. Read the settings again in a moment.",
+    "reading": "Reading the settings."
+  }
+}

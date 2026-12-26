@@ -8,10 +8,10 @@
     </parent>
     <groupId>org.jahia.community</groupId>
     <artifactId>hardening-report</artifactId>
-    <version>0.1.1-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <packaging>bundle</packaging>
     <name>Hardening report</name>
-    <description>Checks the security configuration of a running Jahia and reports each check as a probe of Server Availability Manager and in a GraphQL report. The module itself changes nothing. One check calls the MFA modules, which can then write their own record of the root account once.</description>
+    <description>Checks the security configuration of a running Jahia and reports each check as a probe of Server Availability Manager, in a GraphQL report and in a screen of the administration. The module changes no setting of Jahia but its own, which an administrator saves in that screen. One check calls the MFA modules, which can then write their own record of the root account once.</description>
     <scm>
         <connection>scm:git:git@github.com:Jahia/hardening-report.git</connection>
         <developerConnection>scm:git:git@github.com:Jahia/hardening-report.git</developerConnection>
@@ -28,7 +28,18 @@
     <properties>
         <jahia-module-type>system</jahia-module-type>
         <jahia-deploy-on-site>system</jahia-deploy-on-site>
-        <jahia-depends>graphql-dxm-provider,server-availability-manager</jahia-depends>
+        <!-- The administration screen is a Vite federation remote, which app-shell loads from its version 4. -->
+        <jahia-depends>graphql-dxm-provider,server-availability-manager,app-shell=4.1.0</jahia-depends>
+        <yarn.arguments>build</yarn.arguments>
+        <node.version>v22.20.0</node.version>
+        <!-- The yarn goal needs a value for its skip parameter also when the command line has no -DskipTests. -->
+        <skipTests>false</skipTests>
+        <!-- SonarQube also analyses the sources of the administration screen, with the coverage of Vitest. -->
+        <sonar.sources>pom.xml,src/main/java,src/javascript</sonar.sources>
+        <sonar.tests>src/test/java,src/javascript</sonar.tests>
+        <sonar.test.inclusions>src/test/java/**,src/javascript/**/*.test.js,src/javascript/**/*.test.jsx,src/javascript/__mocks__/**</sonar.test.inclusions>
+        <sonar.exclusions>src/javascript/**/*.test.js,src/javascript/**/*.test.jsx,src/javascript/__mocks__/**</sonar.exclusions>
+        <sonar.javascript.lcov.reportPaths>coverage/lcov.info</sonar.javascript.lcov.reportPaths>
         <!-- The default list of jahia-parent, plus two headers that the jar must not publish: the absolute path of
              the build folder (Jahia-Source-Folders) and the full message of the last commit (Git-commit-desc). -->
         <jahia.modules.bundle.removeheaders>Include-Resource,Private-Package,Embed-Dependency,Embed-Transitive,Jahia-Depends-Skip-Require-Capability,Jahia-Source-Folders,Git-commit-desc</jahia.modules.bundle.removeheaders>
@@ -110,6 +121,58 @@
     </repositories>
     <build>
         <plugins>
+            <!-- Builds the administration screen with Vite into src/main/resources/javascript/apps, and runs its unit
+                 tests. The plugin installs its own Node. Yarn 1 only starts the Yarn 4 that .yarnrc.yml names. -->
+            <plugin>
+                <groupId>com.github.eirslett</groupId>
+                <artifactId>frontend-maven-plugin</artifactId>
+                <version>1.15.4</version>
+                <executions>
+                    <execution>
+                        <id>install node and yarn</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>install-node-and-yarn</goal>
+                        </goals>
+                        <configuration>
+                            <nodeVersion>${node.version}</nodeVersion>
+                            <yarnVersion>v1.22.22</yarnVersion>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>yarn install</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>yarn</goal>
+                        </goals>
+                        <configuration>
+                            <!-- The install fails when yarn.lock does not match package.json. -->
+                            <arguments>install --immutable</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>yarn build</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>yarn</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>${yarn.arguments}</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>yarn test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>yarn</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>test</arguments>
+                            <skip>${skipTests}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
@@ -145,6 +208,10 @@
                 <artifactId>maven-source-plugin</artifactId>
                 <version>${source.plugin.version}</version>
                 <configuration>
+                    <!-- The bundle that Vite builds is no source. -->
+                    <excludes>
+                        <exclude>javascript/apps/**</exclude>
+                    </excludes>
                     <archive>
                         <manifestEntries>
                             <Built-By>Jahia</Built-By>

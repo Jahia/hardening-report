@@ -1,5 +1,11 @@
 - karafCommand: "log:log 'START - provisioning'"
 
+# The image ships an earlier app-shell. The module needs app-shell 4.1.0, which loads its administration screen.
+- karafCommand: "log:log 'START - Install the app-shell that the module needs'"
+- installOrUpgradeBundle:
+      - 'mvn:org.jahia.modules/app-shell/4.1.0'
+- karafCommand: "log:log 'END - Install the app-shell that the module needs'"
+
 - karafCommand: "log:log 'START - Install Digitall bundles'"
 - installBundle:
       - 'mvn:org.jahia.modules/bookmarks/3.1.0'

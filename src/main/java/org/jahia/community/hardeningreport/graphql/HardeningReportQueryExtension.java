@@ -21,7 +21,8 @@ public class HardeningReportQueryExtension {
     @GraphQLName("hardeningReport")
     @GraphQLDescription("The checks of the security configuration of this Jahia node, each with its severity, its "
             + "status and its fix. The module itself changes nothing. The RootSecondFactor check calls the MFA "
-            + "modules, which can then write their own record of the root account once.")
+            + "modules, which can then write their own record of the root account once. The settings field gives the "
+            + "settings of the module and does not run the checks.")
     public GqlHardeningReport getHardeningReport(
             @GraphQLName("refresh") @GraphQLDescription("Run the checks now instead of reusing the last report. A "
                     + "report less than one second old is reused in every case. False when omitted.") Boolean refresh) {
@@ -29,6 +30,7 @@ public class HardeningReportQueryExtension {
         if (service == null) {
             throw new IllegalStateException("The hardening report service is not available");
         }
-        return new GqlHardeningReport(service.getReport(Boolean.TRUE.equals(refresh)));
+        boolean runNow = Boolean.TRUE.equals(refresh);
+        return new GqlHardeningReport(() -> service.getReport(runNow), service.getSettings());
     }
 }

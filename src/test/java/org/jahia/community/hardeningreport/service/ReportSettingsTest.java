@@ -128,4 +128,16 @@ class ReportSettingsTest {
 
         assertThat(logged).isEqualTo("a".repeat(ReportSettings.MAX_LOGGED_ID_LENGTH - 1) + "\uD83D\uDE00...");
     }
+
+    @Test
+    void givesTheNameOfTheHighestHealthThatTheSettingTakes() {
+        assertThat(ReportSettings.from(Map.of()).getMaxHealthName()).isEqualTo("YELLOW");
+        assertThat(ReportSettings.from(Map.of("maxHealth", " red ")).getMaxHealthName()).isEqualTo("RED");
+        assertThat(ReportSettings.from(Map.of("maxHealth", "green")).getMaxHealthName()).isEqualTo("GREEN");
+    }
+
+    @Test
+    void anInvalidHighestHealthHasTheNameOfTheDefault() {
+        assertThat(ReportSettings.from(Map.of("maxHealth", "purple")).getMaxHealthName()).isEqualTo("YELLOW");
+    }
 }

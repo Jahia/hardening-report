@@ -132,4 +132,15 @@ class HardeningReportServiceTest {
 
         assertThat(stock.getReport(false).getCheckedAt()).isAfter(clock.instant());
     }
+
+    @Test
+    void givesTheSettingsOfTheLastConfiguration() {
+        service.activate(context, Map.of());
+        assertThat(service.getSettings().getMaxHealthName()).isEqualTo("YELLOW");
+
+        service.modified(Map.of("maxHealth", "RED", "disabledChecks", "KarafSshConsole"));
+
+        assertThat(service.getSettings().getMaxHealthName()).isEqualTo("RED");
+        assertThat(service.getSettings().getDisabledChecks()).containsExactly("KarafSshConsole");
+    }
 }
