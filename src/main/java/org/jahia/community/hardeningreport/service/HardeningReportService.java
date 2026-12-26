@@ -79,6 +79,11 @@ public class HardeningReportService {
         return engine.get().report(settings.get(), refresh);
     }
 
+    /** @return the settings that the report and the probes use now */
+    public ReportSettings getSettings() {
+        return settings.get();
+    }
+
     /** The set of probes follows the disabledChecks setting, so the probes are registered again on each change. */
     private void apply(Map<String, Object> config) {
         ReportSettings applied = ReportSettings.from(config);
