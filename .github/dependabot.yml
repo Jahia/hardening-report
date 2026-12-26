@@ -31,3 +31,23 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "org.mockito:*"
         update-types: ["version-update:semver-major"]
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # A release must be seven days old before a pull request proposes it.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      npm-dependencies:
+        patterns:
+          - "*"
+    ignore:
+      # app-shell provides these libraries at run time, and the screen is built and tested against
+      # the same versions. They must follow the app-shell that the module supports.
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "i18next"
+      - dependency-name: "react-i18next"
+      - dependency-name: "@jahia/ui-extender"
