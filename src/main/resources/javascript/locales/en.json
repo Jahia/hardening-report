@@ -110,6 +110,7 @@
   "status": {
     "saving": "Saving the settings.",
     "saved": "The settings are saved, and the module applies them.",
-    "pending": "The settings are saved, but this node does not apply them yet. Read the settings again in a moment."
+    "pending": "The settings are saved, but this node does not apply them yet. Read the settings again in a moment.",
+    "reading": "Reading the settings."
   }
 }

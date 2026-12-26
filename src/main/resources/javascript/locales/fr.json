@@ -110,6 +110,7 @@
   "status": {
     "saving": "Enregistrement des paramètres.",
     "saved": "Les paramètres sont enregistrés, et le module les applique.",
-    "pending": "Les paramètres sont enregistrés, mais ce nœud ne les applique pas encore. Lisez les paramètres de nouveau dans un instant."
+    "pending": "Les paramètres sont enregistrés, mais ce nœud ne les applique pas encore. Lisez les paramètres de nouveau dans un instant.",
+    "reading": "Lecture des paramètres."
   }
 }

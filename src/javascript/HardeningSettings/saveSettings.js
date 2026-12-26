@@ -9,15 +9,24 @@ const timer = milliseconds => new Promise(resolve => {
     setTimeout(resolve, milliseconds);
 });
 
-const readApplied = async ({refetch, variables, wait, attempt}) => {
-    // A reading that fails counts as a reading of the earlier settings: the values are stored already.
+/**
+ * Reads the settings one time.
+ *
+ * @param refetch the function of useQuery(GET_SETTINGS)
+ * @param variables the variables of the save
+ * @returns {Promise<{applied: boolean, settings?: object}>} the settings that the module gave, and whether
+ *          they are the stored ones. A reading that fails counts as a reading of the earlier settings:
+ *          the values are stored already.
+ */
+export const readAppliedOnce = async ({refetch, variables}) => {
     const settings = await refetch().then(answer => readSettings(answer?.data), () => undefined);
-    if (isApplied(settings, variables)) {
-        return {applied: true, settings};
-    }
+    return {applied: isApplied(settings, variables), settings};
+};
 
-    if (attempt >= APPLY_ATTEMPTS) {
-        return {applied: false, settings};
+const readApplied = async ({refetch, variables, wait, attempt}) => {
+    const reading = await readAppliedOnce({refetch, variables});
+    if (reading.applied || attempt >= APPLY_ATTEMPTS) {
+        return reading;
     }
 
     await wait(APPLY_INTERVAL_MS);

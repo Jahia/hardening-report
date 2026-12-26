@@ -1,7 +1,8 @@
 import React, {useState} from 'react';
 import {useQuery} from '@apollo/client';
 import {useTranslation} from 'react-i18next';
-import {Button, Loader} from '@jahia/moonstone';
+import {Loader} from '@jahia/moonstone';
+import {ActionButton} from '../ActionButton';
 import {NAMESPACE} from '../constants';
 import styles from '../styles.module.css';
 import {GET_REPORT, readReport} from './ReportPanel.gql';
@@ -49,7 +50,7 @@ const GlobalStatus = ({report, runState, onRun}) => {
             )}
             <div className={styles.actions}>
                 <div className={styles.buttons}>
-                    <Button type="button" size="big" color="accent" label={t('report.run')} isDisabled={running} onClick={onRun}/>
+                    <ActionButton type="button" color="accent" label={t('report.run')} isUnavailable={running} onClick={onRun}/>
                 </div>
                 {/* The two regions stay in the page, so that a screen reader says each new message. */}
                 <div role="status" className={runState === 'updated' ? styles.saved : styles.quiet}>
@@ -137,7 +138,7 @@ const LoadError = ({onRetry}) => {
             <p role="alert" className={styles.failure}>
                 <strong>{t('error.prefix')}</strong> {t('report.loadError')}
             </p>
-            <Button type="button" size="big" variant="outlined" label={t('report.retry')} onClick={onRetry}/>
+            <ActionButton type="button" variant="outlined" label={t('report.retry')} onClick={onRetry}/>
         </div>
     );
 };
@@ -145,8 +146,11 @@ const LoadError = ({onRetry}) => {
 /** The report of the module: the global status, then the result of each check. */
 export const ReportPanel = () => {
     const {t} = useTranslation(NAMESPACE);
-    const {data, loading, refetch} = useQuery(GET_REPORT, {variables: {refresh: false}, fetchPolicy: 'network-only'});
+    // The screen has two queries on the same field, so the answers stay out of the cache of the page:
+    // in the cache, each answer could remove the other one and start a new request.
+    const {data, loading, refetch} = useQuery(GET_REPORT, {variables: {refresh: false}, fetchPolicy: 'no-cache'});
     const [runState, setRunState] = useState('idle');
+    const [retrying, setRetrying] = useState(false);
     const report = readReport(data);
 
     const run = async () => {
@@ -164,8 +168,19 @@ export const ReportPanel = () => {
         }
     };
 
+    const retry = async () => {
+        setRetrying(true);
+        try {
+            await refetch({refresh: false});
+        } catch (error) {
+            console.error('hardening-report: the report could not be read', error);
+        }
+
+        setRetrying(false);
+    };
+
     if (!report) {
-        return loading ? <Loading/> : <LoadError onRetry={() => refetch({refresh: false})}/>;
+        return loading || retrying ? <Loading/> : <LoadError onRetry={retry}/>;
     }
 
     return (

@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {APPLY_ATTEMPTS, APPLY_INTERVAL_MS, saveSettings} from './saveSettings';
+import {APPLY_ATTEMPTS, APPLY_INTERVAL_MS, readAppliedOnce, saveSettings} from './saveSettings';
 import {PID} from './settingsModel';
 
 const variables = {pid: PID, cacheTtl: '60', maxHealth: 'RED', riskyModules: 'a', disabledChecks: ''};
@@ -66,5 +66,27 @@ describe('saveSettings', () => {
 
         await expect(pending).resolves.toEqual({applied: true, settings: applied});
         vi.useRealTimers();
+    });
+});
+
+describe('readAppliedOnce', () => {
+    it('reads the settings one time, and says that the module applies the values', async () => {
+        const refetch = vi.fn().mockResolvedValue(answer(applied));
+
+        expect(await readAppliedOnce({refetch, variables})).toEqual({applied: true, settings: applied});
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('says that the module does not apply the values, with no second reading', async () => {
+        const refetch = vi.fn().mockResolvedValue(answer(earlier));
+
+        expect(await readAppliedOnce({refetch, variables})).toEqual({applied: false, settings: earlier});
+        expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('says that the module does not apply the values when the reading fails', async () => {
+        const refetch = vi.fn().mockRejectedValue(new Error('network'));
+
+        expect(await readAppliedOnce({refetch, variables})).toEqual({applied: false, settings: undefined});
     });
 });

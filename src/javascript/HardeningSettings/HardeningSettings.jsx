@@ -1,11 +1,12 @@
 import React, {useRef, useState} from 'react';
 import {useMutation, useQuery} from '@apollo/client';
 import {useTranslation} from 'react-i18next';
-import {Button, Loader} from '@jahia/moonstone';
+import {Loader} from '@jahia/moonstone';
+import {ActionButton} from '../ActionButton';
 import {NAMESPACE} from '../constants';
 import styles from '../styles.module.css';
 import {GET_SETTINGS, readSettings, SAVE_SETTINGS} from './HardeningSettings.gql';
-import {saveSettings} from './saveSettings';
+import {readAppliedOnce, saveSettings} from './saveSettings';
 import {countDisabled, HEALTH_LEVELS, isDirty, toForm, toVariables, validate} from './settingsModel';
 
 // The order of the fields on the screen: an invalid save moves to the first invalid one.
@@ -24,7 +25,7 @@ const FieldError = ({id, message}) => {
     ) : null;
 };
 
-const CacheSection = ({value, error, inputRef, onChange}) => {
+const CacheSection = ({value, error, isBusy, inputRef, onChange}) => {
     const {t} = useTranslation(NAMESPACE);
     return (
         <section className={styles.section} aria-labelledby="hr-cache-title">
@@ -41,6 +42,7 @@ const CacheSection = ({value, error, inputRef, onChange}) => {
                 autoComplete="off"
                 maxLength={12}
                 value={value}
+                aria-disabled={isBusy || undefined}
                 aria-invalid={Boolean(error)}
                 aria-describedby={ids('hr-cache-ttl-hint', error && 'hr-cache-ttl-error')}
                 onChange={event => onChange({cacheTtl: event.target.value})}
@@ -50,7 +52,7 @@ const CacheSection = ({value, error, inputRef, onChange}) => {
     );
 };
 
-const HealthSection = ({value, error, inputRef, onChange}) => {
+const HealthSection = ({value, error, isBusy, inputRef, onChange}) => {
     const {t} = useTranslation(NAMESPACE);
     return (
         <section className={styles.section} aria-labelledby="hr-health-title">
@@ -73,7 +75,8 @@ const HealthSection = ({value, error, inputRef, onChange}) => {
                             name="hr-max-health"
                             value={level}
                             checked={value === level}
-                            aria-describedby={`hr-health-${level}-description`}
+                            aria-disabled={isBusy || undefined}
+                            aria-describedby={ids(`hr-health-${level}-description`, level === 'RED' && value === 'RED' && 'hr-health-red-warning')}
                             onChange={() => onChange({maxHealth: level})}
                         />
                         <label className={styles.optionLabel} htmlFor={`hr-health-${level}`}>{t(`maxHealth.${level}.label`)}</label>
@@ -84,12 +87,12 @@ const HealthSection = ({value, error, inputRef, onChange}) => {
                 ))}
             </div>
             <FieldError id="hr-health-error" message={error}/>
-            {value === 'RED' && <p className={styles.warning}>{t('maxHealth.redWarning')}</p>}
+            {value === 'RED' && <p id="hr-health-red-warning" className={styles.warning}>{t('maxHealth.redWarning')}</p>}
         </section>
     );
 };
 
-const ModulesSection = ({value, error, inputRef, onChange}) => {
+const ModulesSection = ({value, error, isBusy, inputRef, onChange}) => {
     const {t} = useTranslation(NAMESPACE);
     return (
         <section className={styles.section} aria-labelledby="hr-modules-title">
@@ -104,6 +107,7 @@ const ModulesSection = ({value, error, inputRef, onChange}) => {
                 spellCheck={false}
                 autoComplete="off"
                 value={value}
+                aria-disabled={isBusy || undefined}
                 aria-invalid={Boolean(error)}
                 aria-describedby={ids('hr-risky-modules-hint', error && 'hr-risky-modules-error')}
                 onChange={event => onChange({riskyModules: event.target.value})}
@@ -113,7 +117,7 @@ const ModulesSection = ({value, error, inputRef, onChange}) => {
     );
 };
 
-const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, onChange}) => {
+const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, isBusy, onChange}) => {
     const {t} = useTranslation(NAMESPACE);
     return (
         <section className={styles.section} aria-labelledby="hr-checks-title">
@@ -134,6 +138,7 @@ const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, o
                             className={styles.choice}
                             type="checkbox"
                             checked={Boolean(enabledChecks[check.id])}
+                            aria-disabled={isBusy || undefined}
                             aria-describedby={`hr-check-${check.id}-description`}
                             onChange={event => onChange({enabledChecks: {...enabledChecks, [check.id]: event.target.checked}})}
                         />
@@ -150,17 +155,30 @@ const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, o
     );
 };
 
-const SettingsForm = ({settings, onSave, onSaved}) => {
+// The states of the form in which a request runs. The form then takes no change and no second request.
+const BUSY = ['saving', 'reading'];
+
+const SettingsForm = ({settings, onSave, onRead, onSaved}) => {
     const {t} = useTranslation(NAMESPACE);
     const [applied, setApplied] = useState(settings);
     const [form, setForm] = useState(() => toForm(settings));
+    // The values that a discard puts back: the settings that Jahia holds.
+    const [baseline, setBaseline] = useState(() => toForm(settings));
     const [errors, setErrors] = useState({});
     const [status, setStatus] = useState('idle');
     const fields = useRef({});
+    const stored = useRef(null);
+    const formElement = useRef(null);
     const {checks} = applied;
-    const saving = status === 'saving';
+    const busy = BUSY.includes(status);
+    const dirty = isDirty(form, baseline);
 
     const change = patch => {
+        // A change during a request would be lost when the answer fills the form.
+        if (busy) {
+            return;
+        }
+
         const next = {...form, ...patch};
         setForm(next);
         setStatus('idle');
@@ -169,13 +187,26 @@ const SettingsForm = ({settings, onSave, onSaved}) => {
     };
 
     const discard = () => {
-        setForm(toForm(applied));
+        setForm(baseline);
         setErrors({});
         setStatus('idle');
     };
 
+    const show = result => {
+        const next = toForm(result.settings);
+        setApplied(result.settings);
+        setForm(next);
+        setBaseline(next);
+        setStatus('saved');
+        onSaved();
+    };
+
     const submit = async event => {
         event.preventDefault();
+        if (busy) {
+            return;
+        }
+
         const found = validate(form);
         setErrors(found);
         const firstInvalid = FIELD_ORDER.find(name => found[name]);
@@ -187,19 +218,35 @@ const SettingsForm = ({settings, onSave, onSaved}) => {
 
         setStatus('saving');
         try {
-            const result = await onSave(toVariables(form, checks));
+            const variables = toVariables(form, checks);
+            const result = await onSave(variables);
             if (result.applied) {
-                setApplied(result.settings);
-                setForm(toForm(result.settings));
+                show(result);
+                return;
             }
 
+            // Jahia holds the new values, and this node does not apply them yet. The form keeps them.
+            stored.current = variables;
+            setBaseline(form);
+            setStatus('pending');
             onSaved();
-
-            setStatus(result.applied ? 'saved' : 'pending');
         } catch (error) {
             console.error('hardening-report: the settings were not saved', error);
             setStatus('error');
         }
+    };
+
+    const readAgain = async () => {
+        setStatus('reading');
+        const result = await onRead(stored.current);
+        if (result.applied) {
+            show(result);
+            // The button of the new reading leaves the page, so the focus moves to the button that stays.
+            formElement.current?.querySelector('button[type="submit"]')?.focus();
+            return;
+        }
+
+        setStatus('pending');
     };
 
     const field = name => element => {
@@ -207,22 +254,24 @@ const SettingsForm = ({settings, onSave, onSaved}) => {
     };
 
     return (
-        <form noValidate className={styles.form} aria-label={t('settings.formLabel')} onSubmit={submit}>
+        <form ref={formElement} noValidate className={styles.form} aria-label={t('settings.formLabel')} aria-busy={busy} onSubmit={submit}>
             <p className={styles.intro}>{t('settings.intro')} {t('settings.node')}</p>
-            <CacheSection value={form.cacheTtl} error={errors.cacheTtl} inputRef={field('cacheTtl')} onChange={change}/>
-            <HealthSection value={form.maxHealth} error={errors.maxHealth} inputRef={field('maxHealth')} onChange={change}/>
-            <ModulesSection value={form.riskyModules} error={errors.riskyModules} inputRef={field('riskyModules')} onChange={change}/>
+            <CacheSection value={form.cacheTtl} error={errors.cacheTtl} isBusy={busy} inputRef={field('cacheTtl')} onChange={change}/>
+            <HealthSection value={form.maxHealth} error={errors.maxHealth} isBusy={busy} inputRef={field('maxHealth')} onChange={change}/>
+            <ModulesSection value={form.riskyModules} error={errors.riskyModules} isBusy={busy} inputRef={field('riskyModules')} onChange={change}/>
             <ChecksSection
                 checks={checks}
                 enabledChecks={form.enabledChecks}
                 disabledCount={countDisabled(form, checks)}
                 unknownCheckIds={applied.unknownCheckIds}
+                isBusy={busy}
                 onChange={change}
             />
             <div className={styles.actions}>
                 {/* The two regions stay in the page, so that a screen reader says each new message. */}
                 <div role="status" className={status === 'saved' || status === 'pending' ? styles[status] : styles.quiet}>
-                    {saving && t('status.saving')}
+                    {status === 'saving' && t('status.saving')}
+                    {status === 'reading' && t('status.reading')}
                     {status === 'saved' && t('status.saved')}
                     {status === 'pending' && t('status.pending')}
                 </div>
@@ -231,16 +280,23 @@ const SettingsForm = ({settings, onSave, onSaved}) => {
                     {status === 'error' && <><strong>{t('error.prefix')}</strong> {t('error.save')}</>}
                 </div>
                 <div className={styles.buttons}>
-                    {/* The Button of moonstone calls onClick in every case, so the button that submits needs one. */}
-                    <Button type="submit" size="big" color="accent" label={t('settings.save')} isDisabled={saving} onClick={nothing}/>
-                    <Button
+                    <ActionButton type="submit" color="accent" label={t('settings.save')} isUnavailable={busy}/>
+                    <ActionButton
                         type="button"
-                        size="big"
                         variant="outlined"
                         label={t('settings.discard')}
-                        isDisabled={saving || !isDirty(form, toForm(applied))}
+                        isUnavailable={busy || !dirty}
                         onClick={discard}
                     />
+                    {(status === 'pending' || status === 'reading') && (
+                        <ActionButton
+                            type="button"
+                            variant="outlined"
+                            label={t('settings.retry')}
+                            isUnavailable={busy}
+                            onClick={readAgain}
+                        />
+                    )}
                 </div>
             </div>
         </form>
@@ -265,7 +321,7 @@ const LoadError = ({onRetry}) => {
             <p role="alert" className={styles.failure}>
                 <strong>{t('error.prefix')}</strong> {t('settings.loadError')}
             </p>
-            <Button type="button" size="big" variant="outlined" label={t('settings.retry')} onClick={onRetry}/>
+            <ActionButton type="button" variant="outlined" label={t('settings.retry')} onClick={onRetry}/>
         </div>
     );
 };
@@ -276,13 +332,34 @@ const LoadError = ({onRetry}) => {
  * @param {{onSaved?: () => void}} props onSaved runs after each save that Jahia stored
  */
 export const HardeningSettings = ({onSaved = nothing}) => {
-    const {data, loading, refetch} = useQuery(GET_SETTINGS, {fetchPolicy: 'network-only'});
-    const [mutate] = useMutation(SAVE_SETTINGS);
+    // The screen has two queries on the same field, so the answers stay out of the cache of the page:
+    // in the cache, each answer could remove the other one and start a new request.
+    const {data, loading, refetch} = useQuery(GET_SETTINGS, {fetchPolicy: 'no-cache'});
+    const [mutate] = useMutation(SAVE_SETTINGS, {fetchPolicy: 'no-cache'});
+    const [retrying, setRetrying] = useState(false);
     const settings = readSettings(data);
 
+    const retry = async () => {
+        setRetrying(true);
+        try {
+            await refetch();
+        } catch (error) {
+            console.error('hardening-report: the settings could not be read', error);
+        }
+
+        setRetrying(false);
+    };
+
     if (settings) {
-        return <SettingsForm settings={settings} onSave={variables => saveSettings({mutate, refetch, variables})} onSaved={onSaved}/>;
+        return (
+            <SettingsForm
+                settings={settings}
+                onSave={variables => saveSettings({mutate, refetch, variables})}
+                onRead={variables => readAppliedOnce({refetch, variables})}
+                onSaved={onSaved}
+            />
+        );
     }
 
-    return loading ? <Loading/> : <LoadError onRetry={() => refetch()}/>;
+    return loading || retrying ? <Loading/> : <LoadError onRetry={retry}/>;
 };

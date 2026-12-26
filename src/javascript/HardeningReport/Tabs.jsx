@@ -22,7 +22,8 @@ export const Tabs = ({label, tabs, selected, onSelect}) => {
 
     const move = (event, index) => {
         const target = KEYS[event.key];
-        if (!target) {
+        // A key with a modifier belongs to the browser: Alt+ArrowLeft goes back in the history.
+        if (!target || event.altKey || event.ctrlKey || event.metaKey) {
             return;
         }
 

@@ -60,6 +60,15 @@ describe('Tabs', () => {
         expect(tab(expected)).toHaveFocus();
     });
 
+    it.each(['Alt', 'Control', 'Meta'])('leaves the arrow keys with the %s key to the browser', async modifier => {
+        render(<Example first="two"/>);
+        selectedTab().focus();
+
+        await userEvent.keyboard(`{${modifier}>}{ArrowLeft}{/${modifier}}`);
+
+        expect(selectedTab()).toHaveTextContent('Two');
+    });
+
     it('keeps the selected tab on another key', async () => {
         render(<Example/>);
         selectedTab().focus();

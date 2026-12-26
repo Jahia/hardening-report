@@ -50,12 +50,31 @@ describe('ReportPanel', () => {
         });
 
         it('says that the report could not be read, and reads it again on request without a new run', async () => {
+            let finish;
+            refetch.mockReturnValue(new Promise(resolve => {
+                finish = resolve;
+            }));
             show({data: undefined, loading: false, error: new Error('refused')});
 
             expect(screen.getByRole('alert')).toHaveTextContent('The report could not be read.');
             await userEvent.click(screen.getByRole('button', {name: 'Read the report again'}));
 
             expect(refetch).toHaveBeenCalledExactlyOnceWith({refresh: false});
+            expect(screen.getByRole('status')).toHaveTextContent('Loading the report.');
+            finish({});
+            expect(await screen.findByRole('alert')).toHaveTextContent('The report could not be read.');
+        });
+
+        it('says again that the report could not be read when the new reading fails', async () => {
+            const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+            refetch.mockRejectedValue(new Error('network'));
+            show({data: undefined, loading: false, error: new Error('refused')});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Read the report again'}));
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('The report could not be read.');
+            expect(logged).toHaveBeenCalled();
+            logged.mockRestore();
         });
 
         it('says that the report could not be read when the answer holds no list of checks', () => {
@@ -64,10 +83,11 @@ describe('ReportPanel', () => {
             expect(screen.getByRole('alert')).toHaveTextContent('The report could not be read.');
         });
 
-        it('asks for the last report, and reads it from the network each time', () => {
+        // The screen has two queries on the same field. With the cache, each answer could remove the other one.
+        it('asks Jahia for the last report each time, and keeps it out of the cache of the page', () => {
             show();
 
-            expect(useQuery).toHaveBeenCalledWith(expect.anything(), {variables: {refresh: false}, fetchPolicy: 'network-only'});
+            expect(useQuery).toHaveBeenCalledWith(expect.anything(), {variables: {refresh: false}, fetchPolicy: 'no-cache'});
         });
     });
 
@@ -214,9 +234,12 @@ describe('ReportPanel', () => {
             await userEvent.click(runButton());
 
             expect(screen.getByRole('status')).toHaveTextContent('The checks run.');
-            expect(runButton()).toBeDisabled();
+            expect(runButton()).toHaveAttribute('aria-disabled', 'true');
+            await userEvent.click(runButton());
+            expect(refetch).toHaveBeenCalledTimes(1);
             finish({data: answer(report)});
-            await waitFor(() => expect(runButton()).toBeEnabled());
+            await waitFor(() => expect(runButton()).not.toHaveAttribute('aria-disabled'));
+            expect(runButton()).toHaveFocus();
         });
 
         it.each([

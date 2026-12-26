@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import {useMutation, useQuery} from '@apollo/client';
 import {HardeningSettings} from './HardeningSettings';
-import {saveSettings} from './saveSettings';
+import {readAppliedOnce, saveSettings} from './saveSettings';
 import {PID} from './settingsModel';
 
 vi.mock('@apollo/client', () => ({
@@ -13,7 +13,7 @@ vi.mock('@apollo/client', () => ({
     useQuery: vi.fn(),
     useMutation: vi.fn()
 }));
-vi.mock('./saveSettings', () => ({saveSettings: vi.fn()}));
+vi.mock('./saveSettings', () => ({saveSettings: vi.fn(), readAppliedOnce: vi.fn()}));
 
 const settings = {
     cacheTtl: 300,
@@ -50,6 +50,21 @@ const cacheField = () => screen.getByLabelText('Cache duration, in seconds');
 const modulesField = () => screen.getByLabelText('Modules that a production server must not run');
 const saveButton = () => screen.getByRole('button', {name: 'Save the settings'});
 const discardButton = () => screen.getByRole('button', {name: 'Discard the changes'});
+const readAgainButton = () => screen.getByRole('button', {name: 'Read the settings again'});
+// A button that is not available keeps the keyboard focus: it has aria-disabled, and it is not disabled.
+const expectUnavailable = button => {
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toBeEnabled();
+};
+
+const expectAvailable = button => expect(button).not.toHaveAttribute('aria-disabled');
+const pendingSave = () => {
+    let finish;
+    saveSettings.mockReturnValue(new Promise(resolve => {
+        finish = resolve;
+    }));
+    return result => finish(result);
+};
 
 describe('HardeningSettings', () => {
     beforeEach(() => {
@@ -65,12 +80,31 @@ describe('HardeningSettings', () => {
         });
 
         it('says that the settings could not be read, and reads them again on request', async () => {
+            let finish;
+            refetch.mockReturnValue(new Promise(resolve => {
+                finish = resolve;
+            }));
             show({data: undefined, loading: false, error: new Error('refused')});
 
             expect(screen.getByRole('alert')).toHaveTextContent('The settings could not be read.');
             await userEvent.click(screen.getByRole('button', {name: 'Read the settings again'}));
 
             expect(refetch).toHaveBeenCalledTimes(1);
+            expect(screen.getByRole('status')).toHaveTextContent('Loading the settings.');
+            finish({});
+            expect(await screen.findByRole('alert')).toHaveTextContent('The settings could not be read.');
+        });
+
+        it('says again that the settings could not be read when the new reading fails', async () => {
+            const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+            refetch.mockRejectedValue(new Error('network'));
+            show({data: undefined, loading: false, error: new Error('refused')});
+
+            await userEvent.click(screen.getByRole('button', {name: 'Read the settings again'}));
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('The settings could not be read.');
+            expect(logged).toHaveBeenCalled();
+            logged.mockRestore();
         });
 
         it('says that the settings could not be read when the answer holds none', () => {
@@ -79,10 +113,12 @@ describe('HardeningSettings', () => {
             expect(screen.getByRole('alert')).toHaveTextContent('The settings could not be read.');
         });
 
-        it('reads the settings from the network each time', () => {
+        // The screen has two queries on the same field. With the cache, each answer could remove the other one.
+        it('reads the settings from Jahia each time, and keeps them out of the cache of the page', () => {
             show();
 
-            expect(useQuery).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({fetchPolicy: 'network-only'}));
+            expect(useQuery).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({fetchPolicy: 'no-cache'}));
+            expect(useMutation).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({fetchPolicy: 'no-cache'}));
         });
     });
 
@@ -131,6 +167,15 @@ describe('HardeningSettings', () => {
 
             expect(screen.getByText(/a load balancer that reads the health check/)).toBeInTheDocument();
             expect(screen.getByRole('radio', {name: 'RED'})).toBeChecked();
+        });
+
+        it('gives the warning about RED as a description of the RED option', async () => {
+            show();
+            expect(screen.getByRole('radio', {name: 'RED'})).not.toHaveAccessibleDescription(/a load balancer/);
+
+            await userEvent.click(screen.getByRole('radio', {name: 'RED'}));
+
+            expect(screen.getByRole('radio', {name: 'RED'})).toHaveAccessibleDescription(/a load balancer that reads the health check/);
         });
 
         it('counts the checks that are left out, and warns about them', async () => {
@@ -190,33 +235,121 @@ describe('HardeningSettings', () => {
             });
             expect(await screen.findByText('The settings are saved, and the module applies them.')).toBeInTheDocument();
             expect(screen.getByRole('status')).toHaveTextContent('The settings are saved, and the module applies them.');
-            expect(discardButton()).toBeDisabled();
+            expectUnavailable(discardButton());
+            expect(saveButton()).toHaveFocus();
             expect(onSaved).toHaveBeenCalledTimes(1);
         });
 
         it('says that the save runs, and takes no second save in that time', async () => {
-            let finish;
-            saveSettings.mockReturnValue(new Promise(resolve => {
-                finish = resolve;
-            }));
+            const finish = pendingSave();
             show();
 
             await userEvent.click(saveButton());
 
             expect(screen.getByRole('status')).toHaveTextContent('Saving the settings.');
-            expect(saveButton()).toBeDisabled();
+            expect(screen.getByRole('form')).toHaveAttribute('aria-busy', 'true');
+            expectUnavailable(saveButton());
+            await userEvent.click(saveButton());
+            await userEvent.type(modulesField(), '{Control>}{Enter}{/Control}');
+            await userEvent.type(cacheField(), '{Enter}');
+            expect(saveSettings).toHaveBeenCalledTimes(1);
             finish({applied: true, settings});
-            await waitFor(() => expect(saveButton()).toBeEnabled());
+            await waitFor(() => expectAvailable(saveButton()));
+            expect(screen.getByRole('form')).toHaveAttribute('aria-busy', 'false');
         });
 
-        it('says that the node does not apply the stored values yet', async () => {
-            saveSettings.mockResolvedValue({applied: false, settings});
+        it('takes no change of a field while the save runs, so that the answer loses no change', async () => {
+            const finish = pendingSave();
             show();
-
             await userEvent.click(saveButton());
 
-            expect(await screen.findByText(/this node does not apply them yet/)).toBeInTheDocument();
-            expect(onSaved).toHaveBeenCalledTimes(1);
+            await userEvent.type(cacheField(), '9');
+            await userEvent.click(screen.getByRole('radio', {name: 'RED'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'OperatingMode'}));
+
+            expect(cacheField()).toHaveValue('300');
+            expect(cacheField()).toHaveAttribute('aria-disabled', 'true');
+            expect(screen.getByRole('radio', {name: 'YELLOW (default)'})).toBeChecked();
+            expect(screen.getByRole('checkbox', {name: 'OperatingMode'})).toBeChecked();
+            expect(screen.getByRole('status')).toHaveTextContent('Saving the settings.');
+            expectUnavailable(discardButton());
+            finish({applied: true, settings});
+            expect(await screen.findByText('The settings are saved, and the module applies them.')).toBeInTheDocument();
+            expect(cacheField()).not.toHaveAttribute('aria-disabled');
+        });
+
+        describe('that the node does not apply in time', () => {
+            const applied = {...settings, cacheTtl: 60};
+            const saveWithoutEffect = async () => {
+                saveSettings.mockResolvedValue({applied: false, settings});
+                show();
+                await userEvent.clear(cacheField());
+                await userEvent.type(cacheField(), '60');
+                await userEvent.click(saveButton());
+                await screen.findByText(/this node does not apply them yet/);
+            };
+
+            it('says so, and reads the report again', async () => {
+                await saveWithoutEffect();
+
+                expect(screen.getByRole('status')).toHaveTextContent(/this node does not apply them yet/);
+                expect(onSaved).toHaveBeenCalledTimes(1);
+            });
+
+            it('keeps the stored values in the form, and offers no return to the earlier values', async () => {
+                await saveWithoutEffect();
+
+                expect(cacheField()).toHaveValue('60');
+                expectUnavailable(discardButton());
+            });
+
+            it('discards a later change back to the stored values', async () => {
+                await saveWithoutEffect();
+                await userEvent.clear(cacheField());
+                await userEvent.type(cacheField(), '5');
+
+                await userEvent.click(discardButton());
+
+                expect(cacheField()).toHaveValue('60');
+            });
+
+            it('reads the settings again on request, and says when the module applies them', async () => {
+                await saveWithoutEffect();
+                readAppliedOnce.mockResolvedValue({applied: true, settings: applied});
+
+                await userEvent.click(readAgainButton());
+
+                expect(readAppliedOnce).toHaveBeenCalledExactlyOnceWith({refetch, variables: expect.objectContaining({cacheTtl: '60'})});
+                expect(await screen.findByText('The settings are saved, and the module applies them.')).toBeInTheDocument();
+                expect(screen.queryByRole('button', {name: 'Read the settings again'})).not.toBeInTheDocument();
+                expect(saveButton()).toHaveFocus();
+                expect(onSaved).toHaveBeenCalledTimes(2);
+            });
+
+            it('says that the module still does not apply the settings after a new reading', async () => {
+                await saveWithoutEffect();
+                let finish;
+                readAppliedOnce.mockReturnValue(new Promise(resolve => {
+                    finish = resolve;
+                }));
+
+                await userEvent.click(readAgainButton());
+
+                expect(screen.getByRole('status')).toHaveTextContent('Reading the settings.');
+                expectUnavailable(readAgainButton());
+                finish({applied: false, settings});
+                expect(await screen.findByText(/this node does not apply them yet/)).toBeInTheDocument();
+                expect(readAgainButton()).toHaveFocus();
+                expect(onSaved).toHaveBeenCalledTimes(1);
+            });
+
+            it('offers no new reading once the form changes', async () => {
+                await saveWithoutEffect();
+
+                await userEvent.type(cacheField(), '0');
+
+                expect(screen.queryByRole('button', {name: 'Read the settings again'})).not.toBeInTheDocument();
+            });
         });
 
         it('works without a function to call after a save', async () => {
@@ -307,11 +440,11 @@ describe('HardeningSettings', () => {
     describe('a discard', () => {
         it('is possible only when the form holds a change', async () => {
             show();
-            expect(discardButton()).toBeDisabled();
+            expectUnavailable(discardButton());
 
             await userEvent.click(screen.getByRole('checkbox', {name: 'OperatingMode'}));
 
-            expect(discardButton()).toBeEnabled();
+            expectAvailable(discardButton());
         });
 
         it('puts the applied settings back, and removes the errors', async () => {
@@ -329,6 +462,28 @@ describe('HardeningSettings', () => {
             expect(screen.getByRole('radio', {name: 'YELLOW (default)'})).toBeChecked();
             expect(screen.getByRole('checkbox', {name: 'OperatingMode'})).toBeChecked();
             expect(within(screen.getByRole('form')).queryByRole('alert')).toBeEmptyDOMElement();
+        });
+
+        it('keeps the keyboard focus on its button', async () => {
+            show();
+            await userEvent.click(screen.getByRole('checkbox', {name: 'OperatingMode'}));
+
+            await userEvent.click(discardButton());
+
+            expectUnavailable(discardButton());
+            expect(discardButton()).toHaveFocus();
+        });
+
+        it('does nothing when the form holds no change', async () => {
+            saveSettings.mockResolvedValue({applied: true, settings});
+            show();
+            await userEvent.click(saveButton());
+            await screen.findByText('The settings are saved, and the module applies them.');
+            expectUnavailable(discardButton());
+
+            await userEvent.click(discardButton());
+
+            expect(screen.getByRole('status')).toHaveTextContent('The settings are saved, and the module applies them.');
         });
     });
 });

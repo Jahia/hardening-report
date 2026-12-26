@@ -172,9 +172,16 @@
     color: #6e0f08;
 }
 
-/* A region with no message, or with a message that is only spoken, takes no room. */
+/* A region with no message stays in the page, so that a screen reader says the next message. */
 .quiet:empty {
-    display: none;
+    margin-top: -1rem;
+}
+
+/* A control that takes no action for now. It keeps the keyboard focus, so it is not disabled. */
+.unavailable,
+.form [aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 .quiet {
