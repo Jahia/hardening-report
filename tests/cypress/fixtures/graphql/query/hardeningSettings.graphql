@@ -1,0 +1,21 @@
+query {
+    admin {
+        jahia {
+            hardeningReport {
+                settings {
+                    cacheTtl
+                    maxHealth
+                    riskyModules
+                    disabledChecks
+                    unknownCheckIds
+                    checks {
+                        id
+                        severity
+                        description
+                        enabled
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2886,6 +2886,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"axe-core@npm:^4.10.3":
+  version: 4.14.1
+  resolution: "axe-core@npm:4.14.1"
+  checksum: 10/45c81d29170809bf48b0b34061f6f12bad27872695d3cbf83aacf7fe7d0d6c997214dff9c063c5e1ddc76e2de544da749eba518bc4c17494e79c56e93571888c
+  languageName: node
+  linkType: hard
+
 "axios@npm:1.22.0":
   version: 1.22.0
   resolution: "axios@npm:1.22.0"
@@ -5324,6 +5331,7 @@ __metadata:
     "@jahia/eslint-config": "npm:^2.1.2"
     "@typescript-eslint/eslint-plugin": "npm:^5.2.0"
     "@typescript-eslint/parser": "npm:^5.2.0"
+    axe-core: "npm:^4.10.3"
     babel-loader: "npm:^8.3.0"
     babel-plugin-istanbul: "npm:^6.1.1"
     compare-versions: "npm:^6.1.1"

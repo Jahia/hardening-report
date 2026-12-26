@@ -38,6 +38,15 @@ export interface HardeningReport {
     checks: HardeningCheck[];
 }
 
+export interface HardeningSettings {
+    cacheTtl: number;
+    maxHealth: string;
+    riskyModules: string[];
+    disabledChecks: string[];
+    unknownCheckIds: string[];
+    checks: {id: string; severity: string; description: string; enabled: boolean}[];
+}
+
 export interface Probe {
     name: string;
     severity: string;
@@ -86,6 +95,75 @@ export const waitForReport = (matches: (report: HardeningReport) => boolean, wha
             {timeout: 60000, interval: 1000, errorMsg: `The report did not reach this state: ${what}`}
         )
         .then(() => last) as unknown as Cypress.Chainable<HardeningReport>;
+};
+
+/** Reads the settings that the module applies, as the current Apollo user. */
+export const readSettings = (): Cypress.Chainable<HardeningSettings> =>
+    cy.apollo({queryFile: 'graphql/query/hardeningSettings.graphql', fetchPolicy: 'no-cache'}).then(result => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const settings = (result as any)?.data?.admin?.jahia?.hardeningReport?.settings;
+        expect(settings, 'the settings of the answer').to.be.an('object');
+        return settings as HardeningSettings;
+    }) as unknown as Cypress.Chainable<HardeningSettings>;
+
+/** Reads the settings until they match: Jahia applies a new configuration a moment after the change. */
+export const waitForSettings = (matches: (settings: HardeningSettings) => boolean, what: string): Cypress.Chainable<HardeningSettings> => {
+    let last: HardeningSettings;
+    return cy
+        .waitUntil(
+            () =>
+                readSettings().then(settings => {
+                    last = settings;
+                    return matches(settings);
+                }),
+            {timeout: 60000, interval: 1000, errorMsg: `The settings did not reach this state: ${what}`}
+        )
+        .then(() => last) as unknown as Cypress.Chainable<HardeningSettings>;
+};
+
+/** The tags of the axe rules that the screen of the module must meet: WCAG 2.2, levels A, AA and AAA. */
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag2aaa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/**
+ * Runs axe in the browser on one element of the page, and fails when a rule is broken. The run
+ * covers the colour contrast, which a unit test cannot compute. Call it with a viewport that shows
+ * the whole element: axe computes no contrast for a text that is scrolled out of view.
+ */
+export const checkAccessibility = (selector: string): void => {
+    cy.readFile('node_modules/axe-core/axe.min.js').then((source: string) => {
+        cy.window()
+            .then(win => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const page = win as any;
+                if (!page.axe) {
+                    page.eval(source);
+                }
+
+                return page.axe.run(page.document.querySelector(selector), {runOnly: {type: 'tag', values: AXE_TAGS}});
+            })
+            .then(results => {
+                // A contrast that axe cannot compute is no proof, so it counts as a broken rule. One case
+                // is left out: a symbol with no letter, such as the mark of a status. axe measures no
+                // symbol, and each symbol of the screen has the colours of the word beside it.
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const isSymbol = (node: any) => node.any.length > 0 && node.any.every((check: any) => check.data?.messageKey === 'nonBmp');
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const unproven = (results as any).incomplete
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    .filter((rule: any) => rule.id.indexOf('color-contrast') === 0)
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    .map((rule: any) => ({...rule, nodes: rule.nodes.filter((node: any) => !isSymbol(node))}))
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    .filter((rule: any) => rule.nodes.length > 0);
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const broken = (results as any).violations.concat(unproven).map(
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    (violation: any) => `${violation.id}: ${violation.nodes.map((node: any) => `${node.target.join(' ')} (${node.failureSummary || node.any?.[0]?.message})`).join(' | ')}`
+                );
+                // One text, so that the report of the run names each rule and each element.
+                expect(broken.join('\n'), `the accessibility rules that ${selector} breaks`).to.eq('');
+            });
+    });
 };
 
 export const statusOf = (report: HardeningReport, id: string): string | undefined => {
