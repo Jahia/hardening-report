@@ -23,7 +23,8 @@
   },
   "dependencies": {
     "@apollo/client": "^3.8.2",
-    "@jahia/moonstone": "^2.21.1"
+    "@jahia/moonstone": "^2.21.1",
+    "prop-types": "^15.8.1"
   },
   "peerDependencies": {
     "@jahia/ui-extender": "^2.0.0",
