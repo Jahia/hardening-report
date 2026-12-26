@@ -1,6 +1,6 @@
 {
   "name": "@jahia/hardening-report",
-  "version": "0.2.0-SNAPSHOT",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Administration screen for the settings of the Jahia module hardening-report",

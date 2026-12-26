@@ -8,7 +8,7 @@
     </parent>
     <groupId>org.jahia.community</groupId>
     <artifactId>hardening-report</artifactId>
-    <version>0.2.0-SNAPSHOT</version>
+    <version>0.2.0</version>
     <packaging>bundle</packaging>
     <name>Hardening report</name>
     <description>Checks the security configuration of a running Jahia and reports each check as a probe of Server Availability Manager, in a GraphQL report and in a screen of the administration. The module changes no setting of Jahia but its own, which an administrator saves in that screen. One check calls the MFA modules, which can then write their own record of the root account once.</description>
