@@ -36,4 +36,12 @@ describe('ActionButton', () => {
 
         expect(submit).toHaveBeenCalledTimes(1);
     });
+
+    it('has the colours of the screen for the main button and for the outlined button', () => {
+        render(<><ActionButton color="accent" label="Main"/><ActionButton variant="outlined" label="Other"/></>);
+
+        expect(screen.getByRole('button', {name: 'Main'}).className).toMatch(/actionAccent/);
+        expect(screen.getByRole('button', {name: 'Main'}).className).not.toMatch(/actionOutlined|unavailable/);
+        expect(screen.getByRole('button', {name: 'Other'}).className).toMatch(/actionOutlined/);
+    });
 });

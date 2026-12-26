@@ -3,10 +3,14 @@
  * the focus mark, on the white page of the Jahia administration. Each control is 44 px high or
  * more, so that it is easy to hit.
  */
+/* The page has its own white background, so that each contrast ratio of the screen is a known value:
+   the background of the administration is a gradient. */
 .page {
     box-sizing: border-box;
-    max-width: 60rem;
-    padding: 0 0 3rem;
+    max-width: 62rem;
+    padding: 1rem 1.5rem 3rem;
+    border-radius: 4px;
+    background: #fff;
     color: #131c21;
     font-size: 0.875rem;
     line-height: 1.5;
@@ -396,4 +400,45 @@
 
 .legendRow dd {
     margin: 0;
+}
+
+/* The buttons. The accent colour of moonstone gives its white text a contrast ratio of 2.9:1, and
+   its outlined button takes that colour under the pointer. The screen sets colours with a ratio of
+   7:1 or more. The rules of moonstone are more specific than a class, so each value is important. */
+.actionAccent,
+.actionAccent * {
+    color: #fff !important;
+}
+
+.actionAccent {
+    border-color: #00539f !important;
+    background-color: #00539f !important;
+}
+
+.actionAccent:hover:not([aria-disabled="true"]),
+.actionAccent:active:not([aria-disabled="true"]) {
+    border-color: #003a70 !important;
+    background-color: #003a70 !important;
+}
+
+.actionOutlined,
+.actionOutlined * {
+    color: #131c21 !important;
+}
+
+.actionOutlined {
+    border-color: #5b6770 !important;
+    background-color: #fff !important;
+}
+
+.actionOutlined:hover:not([aria-disabled="true"]),
+.actionOutlined:active:not([aria-disabled="true"]) {
+    border-color: #131c21 !important;
+    background-color: #eef1f3 !important;
+}
+
+.actionAccent:focus-visible,
+.actionOutlined:focus-visible {
+    outline: 3px solid #00539f;
+    outline-offset: 2px;
 }

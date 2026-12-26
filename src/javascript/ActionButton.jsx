@@ -14,7 +14,7 @@ export const ActionButton = ({isUnavailable = false, onClick = nothing, ...props
     <Button
         size="big"
         {...props}
-        className={isUnavailable ? styles.unavailable : undefined}
+        className={[props.variant === 'outlined' ? styles.actionOutlined : styles.actionAccent, isUnavailable && styles.unavailable].filter(Boolean).join(' ')}
         aria-disabled={isUnavailable || undefined}
         // The Button of moonstone calls onClick in every case, so a button that submits needs one too.
         onClick={event => {

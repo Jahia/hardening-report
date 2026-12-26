@@ -1,6 +1,6 @@
 import React from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import {useMutation, useQuery} from '@apollo/client';
@@ -252,6 +252,8 @@ describe('HardeningSettings', () => {
             await userEvent.click(saveButton());
             await userEvent.type(modulesField(), '{Control>}{Enter}{/Control}');
             await userEvent.type(cacheField(), '{Enter}');
+            // A script or a browser extension can submit the form without the button.
+            fireEvent.submit(screen.getByRole('form'));
             expect(saveSettings).toHaveBeenCalledTimes(1);
             finish({applied: true, settings});
             await waitFor(() => expectAvailable(saveButton()));
