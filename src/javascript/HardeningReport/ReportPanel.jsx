@@ -1,0 +1,179 @@
+import React, {useState} from 'react';
+import {useQuery} from '@apollo/client';
+import {useTranslation} from 'react-i18next';
+import {Button, Loader} from '@jahia/moonstone';
+import {NAMESPACE} from '../constants';
+import styles from '../styles.module.css';
+import {GET_REPORT, readReport} from './ReportPanel.gql';
+import {countByStatus, formatTime, globalStatus, leftOut, STATUSES, statusOf} from './reportModel';
+
+// A status never shows by its colour alone: each mark holds the word of the status and a symbol.
+const SYMBOLS = {PASS: '✓', UNKNOWN: '?', ERROR: '⚠', WARN: '!', FAIL: '✕', NONE: '–'};
+
+const StatusMark = ({status}) => (
+    <span className={`${styles.status} ${styles[`status${status}`]}`}>
+        <span aria-hidden="true" className={styles.statusSymbol}>{SYMBOLS[status]}</span>
+        {status !== 'NONE' && <span>{status}</span>}
+    </span>
+);
+
+const GlobalStatus = ({report, runState, onRun}) => {
+    const {t, i18n} = useTranslation(NAMESPACE);
+    const {checks} = report;
+    const global = globalStatus(checks);
+    const counts = countByStatus(checks);
+    const disabled = leftOut(report.settings);
+    const running = runState === 'running';
+
+    return (
+        <section className={styles.section} aria-labelledby="hr-report-global-title">
+            <h2 id="hr-report-global-title" className={styles.sectionTitle}>{t('report.globalTitle')}</h2>
+            <p className={styles.global}>
+                <StatusMark status={global}/> <span>{t(`report.global.${global}`)}</span>
+            </p>
+            <ul className={styles.counts} aria-label={t('report.countsLabel')}>
+                {[...STATUSES].reverse().map(status => (
+                    <li key={status} className={styles.count}>
+                        <StatusMark status={status}/> <span className={styles.countValue}>{counts[status]}</span>
+                    </li>
+                ))}
+            </ul>
+            <p>
+                <span>{t('report.checkedAt')}</span>{' '}
+                <time dateTime={report.checkedAt}>{formatTime(report.checkedAt, i18n.language)}</time>
+            </p>
+            {disabled.length > 0 && (
+                <p className={styles.warning}>
+                    <span>{t('report.leftOut')}</span> <code className={styles.code}>{disabled.join(', ')}</code>
+                </p>
+            )}
+            <div className={styles.actions}>
+                <div className={styles.buttons}>
+                    <Button type="button" size="big" color="accent" label={t('report.run')} isDisabled={running} onClick={onRun}/>
+                </div>
+                {/* The two regions stay in the page, so that a screen reader says each new message. */}
+                <div role="status" className={runState === 'updated' ? styles.saved : styles.quiet}>
+                    {running && t('report.running')}
+                    {runState === 'updated' && t('report.updated')}
+                </div>
+                <div role="alert" className={runState === 'failed' ? styles.failure : styles.quiet}>
+                    {runState === 'failed' && <><strong>{t('error.prefix')}</strong> {t('report.runError')}</>}
+                </div>
+            </div>
+        </section>
+    );
+};
+
+const ChecksTable = ({checks}) => {
+    const {t} = useTranslation(NAMESPACE);
+    return (
+        <section className={styles.section} aria-labelledby="hr-report-checks-title">
+            <h2 id="hr-report-checks-title" className={styles.sectionTitle}>{t('report.checksTitle')}</h2>
+            {/* The group takes the keyboard focus, so that a keyboard user can scroll a table that is wider than the page. */}
+            <div role="group" className={styles.tableRegion} aria-labelledby="hr-report-checks-title" tabIndex={0}>
+                <table className={styles.table} aria-labelledby="hr-report-checks-title">
+                    <thead>
+                        <tr>
+                            <th scope="col">{t('report.column.check')}</th>
+                            <th scope="col">{t('report.column.severity')}</th>
+                            <th scope="col">{t('report.column.status')}</th>
+                            <th scope="col">{t('report.column.message')}</th>
+                            <th scope="col">{t('report.column.fix')}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {checks.map(check => (
+                            <tr key={check.id}>
+                                <th scope="row">
+                                    <span className={styles.checkId}>{check.id}</span>
+                                    {/* The module gives the descriptions, the messages and the fixes in English only. */}
+                                    <span lang="en" className={styles.checkDescription}>{check.description}</span>
+                                </th>
+                                <td>{t(`severity.${check.severity}`)}</td>
+                                <td><StatusMark status={statusOf(check)}/></td>
+                                <td lang="en">{check.message}</td>
+                                {check.remediation ? <td lang="en">{check.remediation}</td> : <td>{t('report.noFix')}</td>}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    );
+};
+
+const Legend = () => {
+    const {t} = useTranslation(NAMESPACE);
+    return (
+        <section className={styles.section} aria-labelledby="hr-report-legend-title">
+            <h2 id="hr-report-legend-title" className={styles.sectionTitle}>{t('report.legendTitle')}</h2>
+            <dl className={styles.legend}>
+                {[...STATUSES].reverse().map(status => (
+                    <div key={status} className={styles.legendRow}>
+                        <dt><StatusMark status={status}/></dt>
+                        <dd>{t(`report.status.${status}`)}</dd>
+                    </div>
+                ))}
+            </dl>
+        </section>
+    );
+};
+
+const Loading = () => {
+    const {t} = useTranslation(NAMESPACE);
+    return (
+        <div role="status" className={styles.loading}>
+            {/* The loader has the role status and no name: the text beside it is the message. */}
+            <span aria-hidden="true"><Loader size="big"/></span>
+            <p>{t('report.loading')}</p>
+        </div>
+    );
+};
+
+const LoadError = ({onRetry}) => {
+    const {t} = useTranslation(NAMESPACE);
+    return (
+        <div className={styles.loadError}>
+            <p role="alert" className={styles.failure}>
+                <strong>{t('error.prefix')}</strong> {t('report.loadError')}
+            </p>
+            <Button type="button" size="big" variant="outlined" label={t('report.retry')} onClick={onRetry}/>
+        </div>
+    );
+};
+
+/** The report of the module: the global status, then the result of each check. */
+export const ReportPanel = () => {
+    const {t} = useTranslation(NAMESPACE);
+    const {data, loading, refetch} = useQuery(GET_REPORT, {variables: {refresh: false}, fetchPolicy: 'network-only'});
+    const [runState, setRunState] = useState('idle');
+    const report = readReport(data);
+
+    const run = async () => {
+        setRunState('running');
+        try {
+            const answer = await refetch({refresh: true});
+            if (answer?.error || !readReport(answer?.data)) {
+                throw answer?.error ?? new Error('The answer holds no report');
+            }
+
+            setRunState('updated');
+        } catch (error) {
+            console.error('hardening-report: the checks did not run', error);
+            setRunState('failed');
+        }
+    };
+
+    if (!report) {
+        return loading ? <Loading/> : <LoadError onRetry={() => refetch({refresh: false})}/>;
+    }
+
+    return (
+        <div className={styles.form}>
+            <p className={styles.intro}>{t('report.intro')}</p>
+            <GlobalStatus report={report} runState={runState} onRun={run}/>
+            <ChecksTable checks={report.checks}/>
+            <Legend/>
+        </div>
+    );
+};
