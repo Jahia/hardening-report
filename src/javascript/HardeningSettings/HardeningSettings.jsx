@@ -1,4 +1,5 @@
 import React, {useRef, useState} from 'react';
+import PropTypes from 'prop-types';
 import {useMutation, useQuery} from '@apollo/client';
 import {useTranslation} from 'react-i18next';
 import {Loader} from '@jahia/moonstone';
@@ -16,6 +17,13 @@ const nothing = () => {};
 
 const ids = (...parts) => parts.filter(Boolean).join(' ');
 
+const CHECK = PropTypes.shape({
+    id: PropTypes.string.isRequired,
+    severity: PropTypes.string.isRequired,
+    description: PropTypes.string,
+    enabled: PropTypes.bool
+});
+
 const FieldError = ({id, message}) => {
     const {t} = useTranslation(NAMESPACE);
     return message ? (
@@ -23,6 +31,11 @@ const FieldError = ({id, message}) => {
             <strong>{t('error.prefix')}</strong> {t(message)}
         </p>
     ) : null;
+};
+
+FieldError.propTypes = {
+    id: PropTypes.string.isRequired,
+    message: PropTypes.string
 };
 
 const CacheSection = ({value, error, isBusy, inputRef, onChange}) => {
@@ -50,6 +63,14 @@ const CacheSection = ({value, error, isBusy, inputRef, onChange}) => {
             <FieldError id="hr-cache-ttl-error" message={error}/>
         </section>
     );
+};
+
+CacheSection.propTypes = {
+    value: PropTypes.string.isRequired,
+    error: PropTypes.string,
+    isBusy: PropTypes.bool.isRequired,
+    inputRef: PropTypes.func.isRequired,
+    onChange: PropTypes.func.isRequired
 };
 
 const HealthSection = ({value, error, isBusy, inputRef, onChange}) => {
@@ -92,6 +113,14 @@ const HealthSection = ({value, error, isBusy, inputRef, onChange}) => {
     );
 };
 
+HealthSection.propTypes = {
+    value: PropTypes.string.isRequired,
+    error: PropTypes.string,
+    isBusy: PropTypes.bool.isRequired,
+    inputRef: PropTypes.func.isRequired,
+    onChange: PropTypes.func.isRequired
+};
+
 const ModulesSection = ({value, error, isBusy, inputRef, onChange}) => {
     const {t} = useTranslation(NAMESPACE);
     return (
@@ -117,6 +146,14 @@ const ModulesSection = ({value, error, isBusy, inputRef, onChange}) => {
     );
 };
 
+ModulesSection.propTypes = {
+    value: PropTypes.string.isRequired,
+    error: PropTypes.string,
+    isBusy: PropTypes.bool.isRequired,
+    inputRef: PropTypes.func.isRequired,
+    onChange: PropTypes.func.isRequired
+};
+
 const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, isBusy, onChange}) => {
     const {t} = useTranslation(NAMESPACE);
     return (
@@ -130,7 +167,7 @@ const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, i
                     <span>{t('checks.unknownIds')}</span> <code className={styles.code}>{unknownCheckIds.join(', ')}</code>
                 </p>
             )}
-            <div role="group" className={styles.options} aria-labelledby="hr-checks-title" aria-describedby="hr-checks-hint">
+            <fieldset className={`${styles.fieldset} ${styles.options}`} aria-labelledby="hr-checks-title" aria-describedby="hr-checks-hint">
                 {checks.map(check => (
                     <div key={check.id} className={styles.option}>
                         <input
@@ -150,13 +187,22 @@ const ChecksSection = ({checks, enabledChecks, disabledCount, unknownCheckIds, i
                         </p>
                     </div>
                 ))}
-            </div>
+            </fieldset>
         </section>
     );
 };
 
+ChecksSection.propTypes = {
+    checks: PropTypes.arrayOf(CHECK).isRequired,
+    enabledChecks: PropTypes.objectOf(PropTypes.bool).isRequired,
+    disabledCount: PropTypes.number.isRequired,
+    unknownCheckIds: PropTypes.arrayOf(PropTypes.string).isRequired,
+    isBusy: PropTypes.bool.isRequired,
+    onChange: PropTypes.func.isRequired
+};
+
 // The states of the form in which a request runs. The form then takes no change and no second request.
-const BUSY = ['saving', 'reading'];
+const BUSY = new Set(['saving', 'reading']);
 
 const SettingsForm = ({settings, onSave, onRead, onSaved}) => {
     const {t} = useTranslation(NAMESPACE);
@@ -170,7 +216,7 @@ const SettingsForm = ({settings, onSave, onRead, onSaved}) => {
     const stored = useRef(null);
     const formElement = useRef(null);
     const {checks} = applied;
-    const busy = BUSY.includes(status);
+    const busy = BUSY.has(status);
     const dirty = isDirty(form, baseline);
 
     const change = patch => {
@@ -269,12 +315,12 @@ const SettingsForm = ({settings, onSave, onRead, onSaved}) => {
             />
             <div className={styles.actions}>
                 {/* The two regions stay in the page, so that a screen reader says each new message. */}
-                <div role="status" className={status === 'saved' || status === 'pending' ? styles[status] : styles.quiet}>
+                <output className={status === 'saved' || status === 'pending' ? styles[status] : styles.quiet}>
                     {status === 'saving' && t('status.saving')}
                     {status === 'reading' && t('status.reading')}
                     {status === 'saved' && t('status.saved')}
                     {status === 'pending' && t('status.pending')}
-                </div>
+                </output>
                 <div role="alert" className={status === 'invalid' || status === 'error' ? styles.failure : styles.quiet}>
                     {status === 'invalid' && <><strong>{t('error.prefix')}</strong> {t('error.summary')}</>}
                     {status === 'error' && <><strong>{t('error.prefix')}</strong> {t('error.save')}</>}
@@ -303,14 +349,27 @@ const SettingsForm = ({settings, onSave, onRead, onSaved}) => {
     );
 };
 
+SettingsForm.propTypes = {
+    settings: PropTypes.shape({
+        cacheTtl: PropTypes.number.isRequired,
+        maxHealth: PropTypes.string.isRequired,
+        riskyModules: PropTypes.arrayOf(PropTypes.string).isRequired,
+        unknownCheckIds: PropTypes.arrayOf(PropTypes.string).isRequired,
+        checks: PropTypes.arrayOf(CHECK).isRequired
+    }).isRequired,
+    onSave: PropTypes.func.isRequired,
+    onRead: PropTypes.func.isRequired,
+    onSaved: PropTypes.func.isRequired
+};
+
 const Loading = () => {
     const {t} = useTranslation(NAMESPACE);
     return (
-        <div role="status" className={styles.loading}>
+        <output className={styles.loading}>
             {/* The loader has the role status and no name: the text beside it is the message. */}
             <span aria-hidden="true"><Loader size="big"/></span>
-            <p>{t('settings.loading')}</p>
-        </div>
+            <span>{t('settings.loading')}</span>
+        </output>
     );
 };
 
@@ -324,6 +383,10 @@ const LoadError = ({onRetry}) => {
             <ActionButton type="button" variant="outlined" label={t('settings.retry')} onClick={onRetry}/>
         </div>
     );
+};
+
+LoadError.propTypes = {
+    onRetry: PropTypes.func.isRequired
 };
 
 /**
@@ -362,4 +425,8 @@ export const HardeningSettings = ({onSaved = nothing}) => {
     }
 
     return loading || retrying ? <Loading/> : <LoadError onRetry={retry}/>;
+};
+
+HardeningSettings.propTypes = {
+    onSaved: PropTypes.func
 };

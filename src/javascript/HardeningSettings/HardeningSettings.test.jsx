@@ -442,11 +442,11 @@ describe('HardeningSettings', () => {
     describe('a discard', () => {
         it('is possible only when the form holds a change', async () => {
             show();
-            expectUnavailable(discardButton());
+            expect(discardButton()).toHaveAttribute('aria-disabled', 'true');
 
             await userEvent.click(screen.getByRole('checkbox', {name: 'OperatingMode'}));
 
-            expectAvailable(discardButton());
+            expect(discardButton()).not.toHaveAttribute('aria-disabled');
         });
 
         it('puts the applied settings back, and removes the errors', async () => {

@@ -1,4 +1,5 @@
 import React from 'react';
+import PropTypes from 'prop-types';
 import {Button} from '@jahia/moonstone';
 import styles from './styles.module.css';
 
@@ -10,11 +11,12 @@ const nothing = () => {};
  *
  * @param {{isUnavailable?: boolean, onClick?: (event: object) => void}} props the other props go to the Button of moonstone
  */
-export const ActionButton = ({isUnavailable = false, onClick = nothing, ...props}) => (
+export const ActionButton = ({isUnavailable = false, onClick = nothing, variant = 'default', ...props}) => (
     <Button
         size="big"
+        variant={variant}
         {...props}
-        className={[props.variant === 'outlined' ? styles.actionOutlined : styles.actionAccent, isUnavailable && styles.unavailable].filter(Boolean).join(' ')}
+        className={[variant === 'outlined' ? styles.actionOutlined : styles.actionAccent, isUnavailable && styles.unavailable].filter(Boolean).join(' ')}
         aria-disabled={isUnavailable || undefined}
         // The Button of moonstone calls onClick in every case, so a button that submits needs one too.
         onClick={event => {
@@ -27,3 +29,9 @@ export const ActionButton = ({isUnavailable = false, onClick = nothing, ...props
         }}
     />
 );
+
+ActionButton.propTypes = {
+    isUnavailable: PropTypes.bool,
+    onClick: PropTypes.func,
+    variant: PropTypes.string
+};

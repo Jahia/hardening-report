@@ -3,7 +3,7 @@ import i18next from 'i18next';
 import {register} from './HardeningReport/register';
 
 /** The app-shell calls this function when it loads the module. */
-export default function () {
+export default function init() {
     registry.add('callback', 'hardening-report', {
         targets: ['jahiaApp-init:50'],
         callback: async () => {

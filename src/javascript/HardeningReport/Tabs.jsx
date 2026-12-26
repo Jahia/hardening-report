@@ -1,4 +1,5 @@
 import React, {useRef} from 'react';
+import PropTypes from 'prop-types';
 import styles from '../styles.module.css';
 
 const KEYS = {
@@ -56,4 +57,14 @@ export const Tabs = ({label, tabs, selected, onSelect}) => {
             ))}
         </div>
     );
+};
+
+Tabs.propTypes = {
+    label: PropTypes.string.isRequired,
+    tabs: PropTypes.arrayOf(PropTypes.shape({
+        id: PropTypes.string.isRequired,
+        label: PropTypes.string.isRequired
+    })).isRequired,
+    selected: PropTypes.string.isRequired,
+    onSelect: PropTypes.func.isRequired
 };
