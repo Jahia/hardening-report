@@ -12,7 +12,7 @@ starts the Jahia and the tests.
 | `03-settings.cy.ts` | The settings `disabledChecks`, `riskyModules` and `maxHealth` change the report and the probes. |
 | `04-rootChecks.cy.ts` | The two checks of the root account follow the settings of `jahia-sudo` and of the MFA modules. |
 | `05-apiTokens.cy.ts` | The `ApiTokenExpiry` check finds and counts an active personal API token of `root` that has no expiry date. |
-| `06-adminScreen.cy.ts` | The administration screen, in a browser. The Report tab shows the checks of the GraphQL report and runs them on request. The Settings tab shows the settings and saves them. Both tabs meet the rules that axe checks for WCAG 2.2, level AAA included. An editor of a site does not get the screen. |
+| `06-adminScreen.cy.ts` | The administration screen, in a browser. The Report tab shows the checks of the GraphQL report and runs them on request. The Settings tab shows the settings and saves them. Both tabs meet the rules that axe checks for WCAG 2.2, level AAA included. The screen is never wider than the page. An editor of a site does not get the screen. |
 
 The provisioning file `assets/provisioning.yml` installs `app-shell` 4.1.0, the Digitall demo site,
 `jahia-sudo` 1.0.0 and the MFA modules 0.5.0. The Jahia of the suite runs in production mode, which `docker-compose.yml`

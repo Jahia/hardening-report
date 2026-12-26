@@ -121,13 +121,30 @@ describe('Screen of the hardening report in the administration', () => {
                     // eslint-disable-next-line cypress/no-unnecessary-waiting
                     cy.wait(1500);
                     cy.contains(`${screen} button`, 'Run the checks now').click();
-                    cy.contains(`${screen} [role="status"]`, 'The report is up to date.', {timeout: 60000}).should('be.visible');
+                    cy.contains(`${screen} output`, 'The report is up to date.', {timeout: 60000}).should('be.visible');
                     cy.get(`${screen} time`)
                         .invoke('attr', 'datetime')
                         .should(after => {
                             expect(Date.parse(after as string)).to.be.greaterThan(Date.parse(before as string));
                         });
                 });
+        });
+
+        it('is never wider than the page, so no part of the report needs a horizontal scroll', () => {
+            [1366, 1024].forEach(width => {
+                cy.viewport(width, 768);
+                openScreen();
+
+                cy.window().then(win => {
+                    cy.get(screen).then($screen => {
+                        expect($screen[0].getBoundingClientRect().right, `right edge of the screen at ${width} px`).to.be.at.most(win.innerWidth);
+                    });
+                    cy.get(`${screen} table`).then($table => {
+                        const page = $table.closest(screen)[0].getBoundingClientRect();
+                        expect($table[0].getBoundingClientRect().right, `right edge of the table at ${width} px`).to.be.at.most(page.right);
+                    });
+                });
+            });
         });
 
         it('meets the accessibility rules of WCAG 2.2 that axe checks, level AAA included', () => {
@@ -197,7 +214,7 @@ describe('Screen of the hardening report in the administration', () => {
             cy.get('#hr-check-KarafSshConsole').uncheck();
             cy.contains(`${screen} button`, 'Save the settings').click();
 
-            cy.contains(`${screen} [role="status"]`, 'The settings are saved, and the module applies them.', {timeout: 60000}).should('be.visible');
+            cy.contains(`${screen} output`, 'The settings are saved, and the module applies them.', {timeout: 60000}).should('be.visible');
             cy.then(() => {
                 expect(counts.HardeningReportSaveSettings, 'the save requests').to.eq(1);
             });
