@@ -8,17 +8,19 @@ starts the Jahia and the tests.
 | Spec | What the spec checks |
 |---|---|
 | `01-healthCheck.cy.ts` | The health check of Server Availability Manager holds one probe for each check. No probe is RED with the default settings. |
-| `02-graphqlReport.cy.ts` | The GraphQL report lists each check, and no check has the status ERROR. A guest and an editor of a site cannot read the report. |
+| `02-graphqlReport.cy.ts` | The GraphQL report lists each check, and no check has the status ERROR. The `settings` field gives the applied settings and does not run the checks. A guest and an editor of a site cannot read the report. |
 | `03-settings.cy.ts` | The settings `disabledChecks`, `riskyModules` and `maxHealth` change the report and the probes. |
 | `04-rootChecks.cy.ts` | The two checks of the root account follow the settings of `jahia-sudo` and of the MFA modules. |
 | `05-apiTokens.cy.ts` | The `ApiTokenExpiry` check finds and counts an active personal API token of `root` that has no expiry date. |
+| `06-adminScreen.cy.ts` | The administration screen, in a browser. The Report tab shows the checks of the GraphQL report and runs them on request. The Settings tab shows the settings and saves them. Both tabs meet the rules that axe checks for WCAG 2.2, level AAA included. An editor of a site does not get the screen. |
 
-The provisioning file `assets/provisioning.yml` installs the Digitall demo site, `jahia-sudo` 1.0.0
-and the MFA modules 0.5.0. The Jahia of the suite runs in production mode, which `docker-compose.yml`
+The provisioning file `assets/provisioning.yml` installs `app-shell` 4.1.0, the Digitall demo site,
+`jahia-sudo` 1.0.0 and the MFA modules 0.5.0. The Jahia of the suite runs in production mode, which `docker-compose.yml`
 sets.
 
-`03-settings.cy.ts` and `04-rootChecks.cy.ts` change settings of the Jahia for a few seconds and
-put them back. `05-apiTokens.cy.ts` creates a token of `root` with the name
+`03-settings.cy.ts`, `04-rootChecks.cy.ts` and `06-adminScreen.cy.ts` change settings of the Jahia
+for a few seconds and put them back. `06-adminScreen.cy.ts` writes screenshots of the screen in
+`results/screenshots/`. `05-apiTokens.cy.ts` creates a token of `root` with the name
 `hardening-report-e2e-no-expiry`, and deletes it. Run the suite on a test Jahia only.
 
 `05-apiTokens.cy.ts` needs a Jahia where no other active token is without an expiry date, as on a

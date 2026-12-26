@@ -2,10 +2,12 @@
 
 `hardening-report` is a Jahia module that checks the security configuration of a running Jahia.
 It reports each check as a probe of
-[Server Availability Manager](https://github.com/Jahia/server-availability-manager) (SAM), and it
-gives all the checks together in a GraphQL report.
+[Server Availability Manager](https://github.com/Jahia/server-availability-manager) (SAM). It also
+gives all the checks together in a GraphQL report and in a screen of the Jahia administration.
 
-The module itself writes nothing: it changes no setting, no node and no file. One check has a side
+The checks write nothing: they change no setting, no node and no file. The module changes one thing
+only, and only on request: its own settings, when an administrator saves them in
+[the administration screen](#the-administration-screen). One check has a side
 effect in other modules. The `RootSecondFactor` check calls the MFA modules, and they can then
 write their own record of `root` once. [The root account](#the-root-account) gives the details.
 
@@ -17,6 +19,9 @@ tool. Each check has a severity, a message that states what the check found, and
 - Jahia 8.2.2.0 or later. The module was tested on Jahia 8.2.3.12 only.
 - The modules `server-availability-manager` 3.0.0 or later and `graphql-dxm-provider`. Both are
   part of the Jahia distribution.
+- The module `app-shell` 4.1.0 or later, which loads the administration screen. The module
+  declares this dependency, so Jahia does not start the module with an earlier `app-shell`.
+  `app-shell` 4.1.0 needs Jahia 8.2.2.0 or later.
 - Optional: the modules `jahia-sudo` and `mfa-factors-extensions`. The two checks of the root
   account read them, as [The root account](#the-root-account) describes.
 
@@ -26,7 +31,8 @@ tool. Each check has a severity, a message that states what the check found, and
 2. In Jahia, go to **Administration → Server settings → System components → Modules**.
 3. Upload `hardening-report-<version>.jar`, and check that the module is started.
 
-The probes are available as soon as the module starts.
+The probes are available as soon as the module starts. The screen is in
+**Administration → Server → Configuration → Hardening report**.
 
 ## The checks
 
@@ -219,6 +225,19 @@ query {
           message
           remediation
         }
+        settings {
+          cacheTtl
+          maxHealth
+          riskyModules
+          disabledChecks
+          unknownCheckIds
+          checks {
+            id
+            severity
+            description
+            enabled
+          }
+        }
       }
     }
   }
@@ -233,13 +252,50 @@ Set `refresh` to `true` to run the checks again and not reuse the last report. T
 reuses a report that is less than one second old, so many requests cannot run the checks without
 a pause. A change of the settings of the module always gives a new report at once.
 
+The `settings` field gives the settings that the module applies, after it replaced each invalid
+value with its default. `cacheTtl` is in seconds. `unknownCheckIds` holds the values of
+`disabledChecks` that are not check ids. `settings.checks` lists every check of the module, also a
+disabled one, with its `enabled` state. A query that asks for `settings` only does not run the
+checks.
+
 The report describes the node that answers. In a cluster, each node computes its own report.
+
+## The administration screen
+
+The screen is in **Administration → Server → Configuration → Hardening report**, at the address
+`/jahia/administration/hardeningReport`. Its entry needs the `admin` permission, and its data come
+from the field `admin.jahia.hardeningReport`. The screen has an English text and a French text. The
+module gives the description, the message and the fix of a check in English only.
+
+The screen has two tabs:
+
+- **Report** shows the global status, the number of checks for each status, and the time of the
+  report. A table gives one row for each check: its id, its severity, its status, what the check
+  saw, and the fix. The global status is the worst status of the checks, in this order: `FAIL`,
+  `WARN`, `ERROR`, `UNKNOWN`, `PASS`. The button **Run the checks now** asks for a new report, as
+  `refresh: true` does.
+- **Settings** shows the four settings of [Configuration](#configuration) and saves new values.
+  Each check has a check box, and a check box that is not selected puts the check in
+  `disabledChecks`.
+
+The Settings tab saves with the `configuration` mutation that Jahia gives under `admin.jahia`. The
+module adds no mutation of its own. Jahia writes the four values to the OSGi configuration of the
+module in one step, and the module then reads the new settings. In the `.cfg` file, Jahia replaces
+the four values and keeps the comments.
+
+After a save, the screen reads the settings again until the module applies them, and the Report
+tab reads a new report. When the module does not apply the values in about 10 seconds, the screen
+says so. The values are then stored, and the button **Read the settings again** shows when the
+module applies them.
+
+The screen shows the node that answers, like the GraphQL report. In a cluster, check each node.
 
 ## Configuration
 
 The settings are in the OSGi configuration `org.jahia.community.hardeningreport`. The module
 ships the file `org.jahia.community.hardeningreport.cfg` in `karaf/etc`, and Jahia keeps the
-changes that you make in it.
+changes that you make in it. Change the settings in that file, or in the Settings tab of
+[the administration screen](#the-administration-screen).
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -288,6 +344,10 @@ JAVA_HOME=<a JDK 11> mvn clean package
 
 The build writes `target/hardening-report-<version>.jar`.
 
+Maven also builds the administration screen with [Vite](https://vite.dev/) and runs its unit tests.
+For that step, the build downloads Node.js 22 and Yarn into the folder `node/`. It downloads the
+JavaScript dependencies into `node_modules/`. The first build therefore needs a network connection.
+
 A SonarQube analysis needs a JDK 17 or later, because the scanner of the parent POM refuses Java 11.
 The module still compiles to Java 11 bytecode:
 
@@ -305,6 +365,8 @@ covers these subjects:
 - the probes in the health check,
 - the GraphQL report as `root`, as a guest and as an editor of a site,
 - the settings of the module,
+- the administration screen in a browser: the report, the settings, a save, and the accessibility
+  rules that axe checks,
 - the two checks of the root account, against `jahia-sudo` 1.0.0 and the MFA modules 0.5.0,
 - the `ApiTokenExpiry` check, with a real token of the module `personal-api-tokens`.
 

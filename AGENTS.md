@@ -1,8 +1,8 @@
 # Agent guide
 
 `hardening-report` is a Jahia module that checks the security configuration of a running Jahia. It
-reports each check as a probe of Server Availability Manager (SAM) and all of them in a GraphQL
-report. Read `README.md` first: the README holds the behaviour, the settings and the limits. This
+reports each check as a probe of Server Availability Manager (SAM). It gives all of them in a
+GraphQL report and in a screen of the Jahia administration. Read `README.md` first: the README holds the behaviour, the settings and the limits. This
 guide does not repeat that text.
 
 ## Layout
@@ -18,9 +18,24 @@ The Java sources are in `src/main/java/org/jahia/community/hardeningreport/`.
 | `probes` | `HardeningProbe`, the SAM probe of one check. |
 | `service` | `HardeningReportService` registers the probes, while `ReportEngine` runs the checks and keeps the last report. `ReportSettings` and `HardeningReportConfig` hold the settings. |
 
+The sources of the administration screen are in `src/javascript/`. The screen is a React
+application that Vite builds as a federation remote of `app-shell`.
+
+| Path | Role |
+| -- | -- |
+| `init.js` | The entry that `app-shell` loads. It loads the texts, then registers the screen. |
+| `HardeningReport/` | `register.jsx` adds the administration route. `HardeningReportAdmin.jsx` is the screen with its two tabs, `Tabs.jsx` is the list of tabs, and `ReportPanel.jsx` is the Report tab. `reportModel.js` computes the global status and the counts. |
+| `HardeningSettings/` | `HardeningSettings.jsx` is the Settings tab. `settingsModel.js` validates the form and builds the variables of the save, and `saveSettings.js` saves, then waits until the module applies the settings. |
+| `ActionButton.jsx` | The button of the screen. A button that is not available keeps the keyboard focus. |
+| `styles.module.css` | The styles of the screen. |
+| `__mocks__/reactI18next.js` | The translation function of the unit tests. It reads `en.json`, and it throws on a key that does not exist. |
+
 Other files:
 
 - `src/main/resources/META-INF/configurations/` holds the default `.cfg` file.
+- `src/main/resources/javascript/locales/` holds the texts of the screen, in English and in French.
+- `src/main/resources/javascript/apps/` holds the build of the screen. Git ignores this folder.
+- `vite.config.ts` configures the build and the unit tests of the screen.
 - `src/test/java/` holds the unit tests. `FakeFacts` is the test double of `JahiaFacts`, and
   `MovingClock` is a clock that a test moves.
 - `tests/` holds the end-to-end tests: Cypress, in a Docker stack.
@@ -35,7 +50,8 @@ Other files:
    of letters only, a severity and a description.
 4. Register the class in `Checks.all`. The position in the list is the position in the report. The
    probe `Hardening<id>` then exists with no other change.
-5. Add the check to the table in `README.md`, and update each count of checks.
+5. Add the check to the table in `README.md`, and update each count of checks. The screen needs
+   no change: it shows the checks that the GraphQL report gives.
 6. Add the id to `CHECK_IDS` in `tests/cypress/support/hardening.ts`. Keep the list sorted.
 
 ## Build and test
@@ -55,6 +71,26 @@ JAVA_HOME=<a JDK 17> mvn clean install sonar:sonar
 
 The build writes the coverage report in `target/site/jacoco/`. The target is a line coverage of 80 %
 or more, and the module is at about 94 %.
+
+Maven also builds the screen and runs its unit tests, with `frontend-maven-plugin`. The plugin
+downloads Node.js and Yarn into `node/`, so the first build needs a network connection. Yarn 4 is
+in `.yarn/releases/`, and `yarn install --immutable` fails when `yarn.lock` does not match
+`package.json`.
+
+The `.yarnrc.yml` of the root folder also applies in `tests/`. Keep the Yarn version of the root
+`package.json` equal to the version of `tests/package.json`, which the test image installs. A later
+Yarn rewrites `tests/yarn.lock` into a format that the test image refuses.
+
+To work on the screen without Maven, use these commands:
+
+```bash
+yarn install
+yarn test     # Vitest, with the coverage report in coverage/
+yarn lint
+yarn build    # writes src/main/resources/javascript/apps/
+```
+
+The coverage thresholds of `vite.config.ts` are 80 %, and the screen is at 100 % of the lines.
 
 Run the end-to-end tests after a build of the module. They need Docker and a Jahia license:
 
@@ -78,9 +114,23 @@ yarn lint
 
 A change must keep each of these rules.
 
-- The module changes nothing on the Jahia that it checks, because an administrator decides each
+- The checks change nothing on the Jahia that they check, because an administrator decides each
   fix. The one known side effect is in the MFA modules: `rootSecondFactors()` can make
   them write their record of `root` once. Add no other call that can write.
+- The Java code has no GraphQL mutation and writes no configuration. The Settings tab saves the
+  settings of the module with the `configuration` mutation of Jahia, on the PID of the module only.
+  Add no write to another configuration.
+- The two queries of the screen use the fetch policy `no-cache`. Both read the field
+  `hardeningReport`, and in the Apollo cache each answer can remove the other one.
+- The screen shows each text that comes from Jahia as text. Use no `dangerouslySetInnerHTML`, and
+  put no value from Jahia into a translation that holds markup.
+- The screen is usable with the keyboard only, and it meets WCAG 2.2 at level AAA where a tool can
+  measure it. A status is never shown by its colour alone. Each new colour pair needs a contrast
+  ratio of 7:1 or more for text.
+- The administration route keeps its key `hardeningReport` and its registration priority 50.
+  Another module can refer to the route by this key.
+- `pom.xml` declares `app-shell=4.1.0` in `jahia-depends`. Without it, the module starts on an
+  `app-shell` that cannot load a Vite remote, and the screen is absent with no error.
 - A probe is never RED unless `maxHealth` is `RED`, and the default is `YELLOW`. A RED probe can make
   a load balancer take out every node, and a restart does not fix a finding.
 - A probe never throws, because SAM shows a probe that throws as RED. `HardeningProbe` catches each
@@ -117,6 +167,12 @@ A change must keep each of these rules.
 ## Conventions for tests
 
 - The unit tests use JUnit 5, AssertJ and Mockito. Use `FakeFacts` to test a check.
+- The unit tests of the screen use Vitest, Testing Library and axe-core. `vitest.setup.js` fails a
+  test when an event handler throws, because React does not report such an error to the test.
+- jsdom computes no layout, so the unit tests do not check the colour contrast. The Cypress spec
+  of the screen runs axe in a browser for that.
+- Each text of the screen has a key in `en.json` and in `fr.json`. `locales.test.js` compares the
+  two files.
 - Write the test first, and see it fail.
 - Structure each test as Arrange, Act, Assert. Give it a name that describes the behaviour.
 - In a Cypress spec that uses GraphQL, call `cy.apolloClient()` in `beforeEach` for the client of `root`.
@@ -139,4 +195,5 @@ A change must keep each of these rules.
 
 - `tests/.env`, which git ignores.
 - The folders `tests/results/`, `tests/artifacts/` and `target/`.
+- The folders `node/`, `node_modules/`, `coverage/` and `src/main/resources/javascript/apps/`.
 - A license file, a password, a token or a key.
